@@ -55,6 +55,19 @@ final class EndpointHelpers
 
     /**
      * @template T
+     * @param Type\TypeInterface<T> $domain
+     * @param array<'minimum'|'maximum'|'exclusiveMinimum'|'exclusiveMaximum'|'multipleOf', int|float> $constraints
+     * @return Type\TypeInterface<T>
+     */
+    public static function withNumericConstraints(
+        Type\TypeInterface $domain,
+        array $constraints,
+    ): Type\TypeInterface {
+        return new OpenApiNumericConstraintsType($domain, $constraints);
+    }
+
+    /**
+     * @template T
      * @param Type\TypeInterface<T> $first
      * @param Type\TypeInterface<T> $second
      * @param Type\TypeInterface<T> ...$rest

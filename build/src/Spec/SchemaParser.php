@@ -9,11 +9,15 @@ use Psl\Type;
 use Psl\Vec;
 use stdClass;
 
+
+
 final class SchemaParser
 {
     public const bool ALLOW_UNKNOWN_FIELDS = true;
 
-    public static function parseNamed(
+    public function __construct(private readonly mixed $dialect) {}
+
+    public function parseNamed(
         stdClass $object,
         string $pointer,
     ): mixed {
@@ -32,13 +36,13 @@ final class SchemaParser
             return new Err([$error]);
         }
 
-        $named = Vec\map_with_key($entries->data, static function (
+        $named = Vec\map_with_key($entries->data, function (
             $key,
             $raw,
         ) use ($pointer) {
             $name = "{$key}";
             $schemaPointer = JsonPointer::append($pointer, $name);
-            $schema = self::parseSchema($raw, $schemaPointer);
+            $schema = $this->parseSchema($raw, $schemaPointer);
             if (!$schema->ok) {
                 return $schema;
             }
@@ -49,7 +53,7 @@ final class SchemaParser
         return Diagnostics::collect($named);
     }
 
-    public static function parseSchema(
+    public function parseSchema(
         stdClass|bool $raw,
         string $pointer,
     ): mixed {
@@ -82,7 +86,6 @@ final class SchemaParser
             'maxLength' => $lengthType,
             'minItems' => $lengthType,
             'maxItems' => $lengthType,
-            'minimum' => Type\nullish(Type\num()),
             'anyOf' => $compositionType,
             'oneOf' => $compositionType,
             'allOf' => $compositionType,
@@ -97,6 +100,16 @@ final class SchemaParser
             );
 
             return new Err([$error]);
+        }
+
+        $constraints = NumericConstraints::parse(
+            $fields,
+            $pointer,
+            $this->dialect,
+        );
+
+        if (!$constraints->ok) {
+            return $constraints;
         }
 
         $values = $parsed->data;
@@ -128,26 +141,26 @@ final class SchemaParser
 
         $properties = $rawProperties === null
             ? new Ok([])
-            : self::parseNamed($rawProperties, $propertiesPointer);
+            : $this->parseNamed($rawProperties, $propertiesPointer);
 
         $items = $rawItems === null
             ? new Ok(null)
-            : self::parseSchema($rawItems, $itemsPointer);
+            : $this->parseSchema($rawItems, $itemsPointer);
 
         $additional = $rawAdditional === null
             ? new Ok(null)
-            : self::parseSchema($rawAdditional, $additionalPointer);
+            : $this->parseSchema($rawAdditional, $additionalPointer);
 
         $anyOf = array_key_exists('anyOf', $values)
-            ? self::parseComposition('anyOf', $values['anyOf'], $pointer)
+            ? $this->parseComposition('anyOf', $values['anyOf'], $pointer)
             : null;
 
         $oneOf = array_key_exists('oneOf', $values)
-            ? self::parseComposition('oneOf', $values['oneOf'], $pointer)
+            ? $this->parseComposition('oneOf', $values['oneOf'], $pointer)
             : null;
 
         $allOf = array_key_exists('allOf', $values)
-            ? self::parseComposition('allOf', $values['allOf'], $pointer)
+            ? $this->parseComposition('allOf', $values['allOf'], $pointer)
             : null;
 
         $compositionResults = Vec\filter_nulls([$anyOf, $oneOf, $allOf]);
@@ -197,23 +210,23 @@ final class SchemaParser
             'maxItems' => array_key_exists('maxItems', $values)
                 ? $values['maxItems']
                 : null,
-            'minimum' => $values['minimum'],
+            'numericConstraints' => $constraints->data,
             'compositions' => $compositions->data,
         ]);
 
         return new Ok($schema);
     }
 
-    private static function parseComposition(
+    private function parseComposition(
         mixed $keyword,
         array $raw,
         string $pointer,
     ): mixed {
         $keywordPointer = JsonPointer::append($pointer, $keyword);
         $firstPointer = JsonPointer::append($keywordPointer, '0');
-        $first = self::parseSchema($raw[0], $firstPointer);
+        $first = $this->parseSchema($raw[0], $firstPointer);
         $rest = Vec\drop($raw, n: 1);
-        $parsed = Vec\map_with_key($rest, static function (
+        $parsed = Vec\map_with_key($rest, function (
             $index,
             $branch,
         ) use ($keywordPointer) {
@@ -223,7 +236,7 @@ final class SchemaParser
                 "{$position}",
             );
 
-            return self::parseSchema($branch, $branchPointer);
+            return $this->parseSchema($branch, $branchPointer);
         });
 
         $remaining = Diagnostics::collect($parsed);

@@ -42,7 +42,7 @@ Generate `Endpoints.php`:
 bin/openapi-to-psl openapi.yaml Demo Endpoints.php
 ```
 
-Pass decoded values to the validators. The generated file needs `php-standard-library/type`, plus `php-standard-library/str` when it checks string length.
+Pass decoded values to the validators. The generated file needs `php-standard-library/type`, plus `php-standard-library/str` for string length and numeric constraints.
 
 ```php
 <?php
@@ -56,7 +56,7 @@ $created = Demo\Endpoints::validateCreatePetResponse201Body(['id' => 1]);
 
 Invalid data returns `null`, not an exception. A valid JSON `null` also returns `null` if the schema allows it.
 
-Typed strings support `minLength` and `maxLength`; typed arrays support `minItems` and `maxItems`.
+Typed strings support `minLength` and `maxLength`; typed arrays support `minItems` and `maxItems`. Typed integers and numbers support `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, and `multipleOf` in both OpenAPI versions. For `multipleOf`, floats use their shortest round-tripping decimal representation.
 
 `anyOf`, `oneOf`, and `allOf` work with supported schemas. `allOf` checks every branch at runtime; its PHPDoc uses the first branch’s type.
 

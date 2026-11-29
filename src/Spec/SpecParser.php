@@ -102,8 +102,15 @@ final class SpecParser
             ]]);
         }
 
+        $isOpenApi30 = Byte\starts_with($version, '3.0.');
+        $dialect = $isOpenApi30 ? '3.0' : '3.1';
+        $schemaParser = new SchemaParser($dialect);
         $components = $fields['components'];
-        $schemas = (static function () use ($components, $objectType) {
+        $schemas = (static function () use (
+            $components,
+            $objectType,
+            $schemaParser,
+        ) {
             if ($components === null) {
                 return new Ok([]);
             }
@@ -131,7 +138,7 @@ final class SpecParser
             return (
                 $named === null
                     ? new Ok([])
-                    : SchemaParser::parseNamed($named, self::SCHEMAS_POINTER)
+                    : $schemaParser->parseNamed($named, self::SCHEMAS_POINTER)
             );
         })();
 
@@ -140,9 +147,10 @@ final class SpecParser
         }
 
         $paths = array_key_exists('paths', $fields) ? $fields['paths'] : null;
+        $endpointParser = new EndpointParser($schemaParser);
         $validators = $paths === null
             ? new Ok([])
-            : EndpointParser::parse($paths);
+            : $endpointParser->parse($paths);
 
         if (!$validators->ok) {
             return $validators;

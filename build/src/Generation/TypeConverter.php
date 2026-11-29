@@ -88,6 +88,11 @@ final class TypeConverter
         SchemaNode $node,
         string $type,
     ): Ok {
+        $bounds = $node->values['numericConstraints'];
+        $minimum = array_key_exists('minimum', $bounds)
+            ? $bounds['minimum']
+            : null;
+
         $scalar = match ($type) {
             'string' => (static function () use ($node) {
                 $minLength = $node->values['minLength'];
@@ -108,7 +113,7 @@ final class TypeConverter
                         ]
                 );
             })(),
-            'integer' => match ($node->values['minimum']) {
+            'integer' => match ($minimum) {
                 1 => [
                     'function' => 'positive_int',
                     'doc' => 'positive-int',

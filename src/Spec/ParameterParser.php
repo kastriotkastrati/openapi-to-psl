@@ -37,7 +37,9 @@ final class ParameterParser
         'allowEmptyValue',
     ];
 
-    public static function parse(array{
+    public function __construct(private readonly SchemaParser $schemas) {}
+
+    public function parse(array{
         path: string,
         pathItem: stdClass,
         operation: stdClass,
@@ -45,8 +47,8 @@ final class ParameterParser
         operationPointer: string,
         prefix: string,
     } $input): Result<List<EndpointValidator>, NonEmptyList<GenerationError>> {
-        $path = self::parseList($input['pathItem'], $input['pathPointer']);
-        $operation = self::parseList(
+        $path = $this->parseList($input['pathItem'], $input['pathPointer']);
+        $operation = $this->parseList(
             $input['operation'],
             $input['operationPointer'],
         );
@@ -147,7 +149,7 @@ final class ParameterParser
         return $hasInvalid ? null : $names;
     }
 
-    private static function parseList(
+    private function parseList(
         stdClass $object,
         string $pointer,
     ): Result<array<string, ParsedParameter>, NonEmptyList<GenerationError>> {
@@ -174,12 +176,12 @@ final class ParameterParser
             : [];
 
         $listPointer = JsonPointer::append($pointer, 'parameters');
-        $parsed = Vec\map_with_key($list, static function (
+        $parsed = Vec\map_with_key($list, function (
             $position,
             $entry,
         ) use ($listPointer) {
             $entryPointer = JsonPointer::append($listPointer, "{$position}");
-            return self::parseParameter($entry, $entryPointer);
+            return $this->parseParameter($entry, $entryPointer);
         });
 
         $parameters = Diagnostics::collect($parsed);
@@ -207,7 +209,7 @@ final class ParameterParser
         return new Ok(Dict\reindex($parameters->data, $key));
     }
 
-    private static function parseParameter(
+    private function parseParameter(
         stdClass $raw,
         string $pointer,
     ): Result<ParsedParameter, NonEmptyList<GenerationError>> {
@@ -287,7 +289,11 @@ final class ParameterParser
             ]]);
         }
 
-        $schema = SchemaParser::parseSchema($values['schema'], $schemaPointer);
+        $schema = $this->schemas->parseSchema(
+            $values['schema'],
+            $schemaPointer,
+        );
+
         if (!$schema->ok) {
             return $schema;
         }
@@ -332,7 +338,7 @@ final class ParameterParser
                 'maxLength' => null,
                 'minItems' => null,
                 'maxItems' => null,
-                'minimum' => null,
+                'numericConstraints' => [],
                 'compositions' => [],
             ],
         );

@@ -2,6 +2,8 @@
 
 namespace OpenApiToPsl\Spec;
 
+use type OpenApiToPsl\Spec\NumericLimits;
+
 type EnumValue = string|int|float|bool|null;
 type NamedSchema = array{name: string, schema: SchemaNode|BooleanSchema};
 type CompositionKeyword = 'anyOf'|'oneOf'|'allOf';
@@ -22,7 +24,7 @@ type SchemaValues = array{
     maxLength: ?NonNegativeInt,
     minItems: ?NonNegativeInt,
     maxItems: ?NonNegativeInt,
-    minimum: int|float|null,
+    numericConstraints: NumericLimits,
     compositions: List<SchemaComposition>,
 };
 

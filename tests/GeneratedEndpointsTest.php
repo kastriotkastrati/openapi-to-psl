@@ -358,8 +358,91 @@ final class GeneratedEndpointsTest extends TestCase
         ]));
     }
 
+    public function test_integer_bounds_include_the_endpoints_without_coercing_bodies(): void {
+        foreach ([5, 10] as $count) {
+            $input = ['code' => 'ABC', 'count' => $count];
+            self::assertSame(
+                $input,
+                Endpoints::validateGetConstrainedResponse200Body($input),
+            );
+        }
+
+        foreach ([4, 11, '5', 5.0] as $count) {
+            $input = ['code' => 'ABC', 'count' => $count];
+            self::assertNull(Endpoints::validateGetConstrainedResponse200Body(
+                $input,
+            ));
+        }
+    }
+
+    public function test_number_bounds_combine_inclusive_and_exclusive_limits(): void {
+        foreach ([0.75, 1, 2.25, null] as $ratio) {
+            $input = ['code' => 'ABC', 'count' => 5, 'ratio' => $ratio];
+            self::assertSame(
+                $input,
+                Endpoints::validateGetConstrainedResponse200Body($input),
+            );
+        }
+
+        foreach ([0.5, 2.5, '1', INF, NAN] as $ratio) {
+            $input = ['code' => 'ABC', 'count' => 5, 'ratio' => $ratio];
+            self::assertNull(Endpoints::validateGetConstrainedResponse200Body(
+                $input,
+            ));
+        }
+    }
+
+    public function test_numeric_limits_are_checked_after_parameter_coercion(): void {
+        $query = Endpoints::validateGetPetQueryParameters(['limit' => '10']);
+        self::assertSame(['limit' => 10], $query);
+        self::assertNull(Endpoints::validateGetPetQueryParameters([
+            'limit' => '11',
+        ]));
+    }
+
+    public function test_multiple_of_checks_integers_and_exact_decimals(): void {
+        $body = ['code' => 'ABC', 'count' => 5];
+        self::assertNull(Endpoints::validateGetConstrainedResponse200Body([
+            ...$body,
+            'count' => 6,
+        ]));
+
+        foreach ([0, -0.3, 0.3, 1, null] as $step) {
+            $input = $body;
+            $input['step'] = $step;
+            self::assertSame(
+                $input,
+                Endpoints::validateGetConstrainedResponse200Body($input),
+            );
+        }
+
+        foreach ([0.300_000_000_000_000_04, 0.31, '0.3', INF] as $step) {
+            $input = $body;
+            $input['step'] = $step;
+            self::assertNull(Endpoints::validateGetConstrainedResponse200Body(
+                $input,
+            ));
+        }
+    }
+
+    public function test_multiple_of_is_checked_after_parameter_coercion(): void {
+        $accepted = Endpoints::validateGetPetQueryParameters([
+            'limit' => '4',
+            'step' => '0.3',
+        ]);
+
+        self::assertSame(['limit' => 4, 'step' => 0.3], $accepted);
+        self::assertNull(Endpoints::validateGetPetQueryParameters([
+            'limit' => '5',
+        ]));
+
+        self::assertNull(Endpoints::validateGetPetQueryParameters([
+            'step' => '0.30000000000000004',
+        ]));
+    }
+
     public function test_unchecked_constraints_are_not_enforced(): void {
-        $body = ['code' => 'abc', 'count' => 3, 'ratio' => -1];
+        $body = ['code' => 'abc', 'count' => 5];
         self::assertSame(
             $body,
             Endpoints::validateGetConstrainedResponse200Body($body),

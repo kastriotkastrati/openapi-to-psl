@@ -34,7 +34,9 @@ final class EndpointParser
         'trace',
     ];
 
-    public static function parse(
+    public function __construct(private readonly SchemaParser $schemas) {}
+
+    public function parse(
         stdClass $paths,
     ): Result<List<EndpointValidator>, NonEmptyList<GenerationError>> {
         $fields = get_object_vars($paths);
@@ -44,7 +46,7 @@ final class EndpointParser
         );
 
         $objectType = Type\instance_of(stdClass::class);
-        $parsed = Vec\map_with_key($entries, static function ($key, $raw) use (
+        $parsed = Vec\map_with_key($entries, function ($key, $raw) use (
             $objectType,
         ) {
             $path = "{$key}";
@@ -59,13 +61,13 @@ final class EndpointParser
                 return self::malformed($pointer, $pathItem->error);
             }
 
-            return self::parsePath($pathItem->data, $path, $pointer);
+            return $this->parsePath($pathItem->data, $path, $pointer);
         });
 
         return self::flatten($parsed);
     }
 
-    private static function parsePath(
+    private function parsePath(
         stdClass $pathItem,
         string $path,
         string $pathPointer,
@@ -87,7 +89,7 @@ final class EndpointParser
         ));
 
         $objectType = Type\instance_of(stdClass::class);
-        $parsed = Vec\map_with_key($operations, static function (
+        $parsed = Vec\map_with_key($operations, function (
             $method,
             $raw,
         ) use ($objectType, $pathItem, $path, $pathPointer) {
@@ -97,7 +99,7 @@ final class EndpointParser
                 return self::malformed($pointer, $operation->error);
             }
 
-            return self::parseOperation([
+            return $this->parseOperation([
                 'path' => $path,
                 'pathItem' => $pathItem,
                 'operation' => $operation->data,
@@ -109,7 +111,7 @@ final class EndpointParser
         return self::flatten($parsed);
     }
 
-    private static function parseOperation(array{
+    private function parseOperation(array{
         path: string,
         pathItem: stdClass,
         operation: stdClass,
@@ -152,9 +154,10 @@ final class EndpointParser
 
         $name = Byte\capitalize($operationId);
         $prefix = "validate{$name}";
-        $parameters = ParameterParser::parse([...$input, 'prefix' => $prefix]);
-        $request = self::parseRequest($operation, $operationPointer, $prefix);
-        $responses = self::parseResponses(
+        $parameterParser = new ParameterParser($this->schemas);
+        $parameters = $parameterParser->parse([...$input, 'prefix' => $prefix]);
+        $request = $this->parseRequest($operation, $operationPointer, $prefix);
+        $responses = $this->parseResponses(
             $operation,
             $operationPointer,
             $prefix,
@@ -163,7 +166,7 @@ final class EndpointParser
         return self::flatten([$parameters, $request, $responses]);
     }
 
-    private static function parseRequest(
+    private function parseRequest(
         stdClass $operation,
         string $operationPointer,
         string $prefix,
@@ -184,7 +187,7 @@ final class EndpointParser
         }
 
         $pointer = JsonPointer::append($operationPointer, 'requestBody');
-        return self::parseBody([
+        return $this->parseBody([
             'kind' => 'request',
             'body' => $body,
             'pointer' => $pointer,
@@ -192,7 +195,7 @@ final class EndpointParser
         ]);
     }
 
-    private static function parseResponses(
+    private function parseResponses(
         stdClass $operation,
         string $operationPointer,
         string $prefix,
@@ -220,7 +223,7 @@ final class EndpointParser
         );
 
         $objectType = Type\instance_of(stdClass::class);
-        $parsed = Vec\map_with_key($entries, static function ($key, $raw) use (
+        $parsed = Vec\map_with_key($entries, function ($key, $raw) use (
             $objectType,
             $responsesPointer,
             $prefix,
@@ -242,7 +245,7 @@ final class EndpointParser
             }
 
             $suffix = $isDefault ? 'Default' : $status;
-            return self::parseBody([
+            return $this->parseBody([
                 'kind' => 'response',
                 'body' => $response->data,
                 'pointer' => $pointer,
@@ -266,7 +269,7 @@ final class EndpointParser
         );
     }
 
-    private static function parseBody(
+    private function parseBody(
         array{
             kind: 'request'|'response',
             body: stdClass,
@@ -343,7 +346,7 @@ final class EndpointParser
             return self::invalid($schemaPointer, 'a JSON body needs `schema`');
         }
 
-        $schema = SchemaParser::parseSchema($rawSchema, $schemaPointer);
+        $schema = $this->schemas->parseSchema($rawSchema, $schemaPointer);
         if (!$schema->ok) {
             return $schema;
         }

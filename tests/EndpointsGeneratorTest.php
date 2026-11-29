@@ -36,22 +36,6 @@ final class EndpointsGeneratorTest extends TestCase
                     'format',
                 ),
                 self::unchecked(
-                    '/components/schemas/Constrained/properties/count',
-                    'minimum',
-                ),
-                self::unchecked(
-                    '/components/schemas/Constrained/properties/count',
-                    'maximum',
-                ),
-                self::unchecked(
-                    '/components/schemas/Constrained/properties/count',
-                    'multipleOf',
-                ),
-                self::unchecked(
-                    '/components/schemas/Constrained/properties/ratio',
-                    'minimum',
-                ),
-                self::unchecked(
                     '/components/schemas/Constrained/properties/maybe',
                     'readOnly',
                 ),
@@ -95,6 +79,28 @@ final class EndpointsGeneratorTest extends TestCase
         );
 
         self::assertStringNotContainsString('class OpenApiLengthType', $source);
+        self::assertStringNotContainsString(
+            'class OpenApiNumericConstraintsType',
+            $source,
+        );
+    }
+
+    public function test_openapi_3_0_exclusive_flags_use_the_companion_bounds(): void {
+        $generated = Fixture::generate('numeric-3.0.yaml', 'App\Api');
+        $errors = Diagnostics::errorsOf([$generated]);
+        self::assertSame([], $errors);
+        self::assertTrue($generated->ok);
+        $output = $generated->data;
+        self::assertSame([], $output['warnings']);
+        self::assertStringContainsString(
+            "['maximum' => 5, 'exclusiveMinimum' => 1]",
+            $output['source'],
+        );
+
+        self::assertStringContainsString(
+            "['minimum' => 0.5, 'maximum' => 2.5, 'exclusiveMaximum' => 2.5, 'multipleOf' => 0.5]",
+            $output['source'],
+        );
     }
 
     public function test_generates_from_an_openapi_3_0_json_document(): void {

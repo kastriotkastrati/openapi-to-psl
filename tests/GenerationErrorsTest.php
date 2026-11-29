@@ -131,6 +131,36 @@ final class GenerationErrorsTest extends TestCase
                 ],
                 [
                     'code' => 'INVALID_SCHEMA',
+                    'pointer' => "{$schemas}/BooleanExclusiveBound/exclusiveMinimum",
+                    'reason' => 'expected a finite number',
+                ],
+                [
+                    'code' => 'INVALID_SCHEMA',
+                    'pointer' => "{$schemas}/InfiniteBound/maximum",
+                    'reason' => 'expected a finite number',
+                ],
+                [
+                    'code' => 'INVALID_SCHEMA',
+                    'pointer' => "{$schemas}/ZeroDivisor/multipleOf",
+                    'reason' => 'expected a positive finite number',
+                ],
+                [
+                    'code' => 'INVALID_SCHEMA',
+                    'pointer' => "{$schemas}/NegativeDivisor/multipleOf",
+                    'reason' => 'expected a positive finite number',
+                ],
+                [
+                    'code' => 'INVALID_SCHEMA',
+                    'pointer' => "{$schemas}/InfiniteDivisor/multipleOf",
+                    'reason' => 'expected a positive finite number',
+                ],
+                [
+                    'code' => 'INVALID_SCHEMA',
+                    'pointer' => "{$schemas}/StringDivisor/multipleOf",
+                    'reason' => 'expected a positive finite number',
+                ],
+                [
+                    'code' => 'INVALID_SCHEMA',
                     'pointer' => "{$schemas}/NumericType/type",
                     'reason' => 'expected string|vec<string>, got int',
                 ],
@@ -146,6 +176,23 @@ final class GenerationErrorsTest extends TestCase
                 ],
             ],
         ];
+
+        yield 'OpenAPI 3.0 exclusive bounds require boolean flags and companion bounds' =>
+            [
+                'numeric-3.0.yaml',
+                [
+                    [
+                        'code' => 'INVALID_SCHEMA',
+                        'pointer' => "{$schemas}/NumericFlag/exclusiveMaximum",
+                        'reason' => 'expected a boolean in OpenAPI 3.0',
+                    ],
+                    [
+                        'code' => 'INVALID_SCHEMA',
+                        'pointer' => "{$schemas}/MissingMinimum/exclusiveMinimum",
+                        'reason' => '`exclusiveMinimum` requires `minimum` in OpenAPI 3.0',
+                    ],
+                ],
+            ];
     }
 
     public static function schemaErrors(): iterable<string, array{string, List<GenerationError>}> {

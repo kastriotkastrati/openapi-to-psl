@@ -25,10 +25,6 @@ final class CliTest extends TestCase
             Str\join([
                 "warning[UNCHECKED_KEYWORD] {$schemas}/Constrained/properties/code/pattern: `pattern` is not checked by the generated type\n",
                 "warning[UNCHECKED_KEYWORD] {$schemas}/Constrained/properties/code/format: `format` is not checked by the generated type\n",
-                "warning[UNCHECKED_KEYWORD] {$schemas}/Constrained/properties/count/minimum: `minimum` is not checked by the generated type\n",
-                "warning[UNCHECKED_KEYWORD] {$schemas}/Constrained/properties/count/maximum: `maximum` is not checked by the generated type\n",
-                "warning[UNCHECKED_KEYWORD] {$schemas}/Constrained/properties/count/multipleOf: `multipleOf` is not checked by the generated type\n",
-                "warning[UNCHECKED_KEYWORD] {$schemas}/Constrained/properties/ratio/minimum: `minimum` is not checked by the generated type\n",
                 "warning[UNCHECKED_KEYWORD] {$schemas}/Constrained/properties/maybe/readOnly: `readOnly` is not checked by the generated type\n",
                 "warning[UNCHECKED_KEYWORD] {$schemas}/v1.Odd_name-here/properties/a~1b~0c/format: `format` is not checked by the generated type\n",
             ], ''),

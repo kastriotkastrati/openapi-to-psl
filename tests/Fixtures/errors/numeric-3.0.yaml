@@ -1,0 +1,14 @@
+openapi: 3.0.3
+info:
+  title: Invalid exclusive bounds in OpenAPI 3.0
+  version: 1.0.0
+paths: {}
+components:
+  schemas:
+    NumericFlag:
+      type: number
+      maximum: 10
+      exclusiveMaximum: 10
+    MissingMinimum:
+      type: integer
+      exclusiveMinimum: true

@@ -14,7 +14,10 @@ paths:
       parameters:
         - name: limit
           in: query
-          schema: {type: integer, minimum: 1}
+          schema: {type: integer, minimum: 1, maximum: 10, multipleOf: 2}
+        - name: step
+          in: query
+          schema: {type: number, multipleOf: 0.1}
         - name: X-Request-ID
           in: header
           schema: {type: string, minLength: 1, maxLength: 3}
@@ -283,8 +286,14 @@ components:
           maximum: 10
           multipleOf: 5
         ratio:
-          type: number
+          type: [number, 'null']
           minimum: 0
+          maximum: 3
+          exclusiveMinimum: 0.5
+          exclusiveMaximum: 2.5
+        step:
+          type: [number, 'null']
+          multipleOf: 0.1
         maybe:
           type: string
           minLength: 0

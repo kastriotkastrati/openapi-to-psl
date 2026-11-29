@@ -4,7 +4,13 @@ namespace OpenApiToPsl\Generation;
 
 use OpenApiToPsl\{Diagnostics, Err, Ok};
 use type OpenApiToPsl\{GenerationError, GenerationWarning, Result};
-use OpenApiToPsl\Spec\{BooleanSchema, JsonPointer, SchemaNode};
+use OpenApiToPsl\Spec\{
+    BooleanSchema,
+    JsonPointer,
+    NumericConstraints,
+    SchemaNode
+};
+use PhpParser\BuilderHelpers;
 use PhpParser\Node\Expr;
 use Psl\Iter;
 use Psl\Str\Byte;
@@ -117,6 +123,7 @@ final class SchemaConverter
         $base = $lowered->data;
         if ($base !== null) {
             $base = self::applyLengthBounds($schema, $base);
+            $base = self::applyNumericConstraints($schema, $base);
         }
 
         $branches = $base === null
@@ -194,6 +201,44 @@ final class SchemaConverter
                 $fragment['expression'],
                 $min,
                 $max,
+            ]);
+
+            $fragment['expression'] = $expression;
+        }
+
+        return ['fragment' => $fragment, 'consumed' => $consumed];
+    }
+
+    private static function applyNumericConstraints(
+        SchemaNode $schema,
+        Lowered $base,
+    ): Lowered {
+        $types = $schema->values['types'];
+        $isNumeric =
+            Iter\contains($types, 'integer') || Iter\contains($types, 'number');
+
+        if (!$isNumeric) {
+            return $base;
+        }
+
+        $constraints = $schema->values['numericConstraints'];
+        $keywords = Vec\filter(
+            $schema->keywords,
+            static fn($it) => Iter\contains(NumericConstraints::KEYWORDS, $it),
+        );
+
+        $consumed = Vec\concat($base['consumed'], $keywords);
+        $minimumChecked = Iter\contains($base['consumed'], 'minimum');
+        if ($minimumChecked) {
+            unset($constraints['minimum']);
+        }
+
+        $fragment = $base['fragment'];
+        if ($constraints !== []) {
+            $limits = BuilderHelpers::normalizeValue($constraints);
+            $expression = PhpCode::selfCall('withNumericConstraints', [
+                $fragment['expression'],
+                $limits,
             ]);
 
             $fragment['expression'] = $expression;

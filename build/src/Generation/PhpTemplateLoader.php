@@ -20,6 +20,7 @@ final class PhpTemplateLoader
     private const array EMBEDDED = [
         'OpenApiCompositionType',
         'OpenApiLengthType',
+        'OpenApiNumericConstraintsType',
     ];
 
     public static function dependencies(

@@ -1,0 +1,29 @@
+openapi: 3.0.3
+info:
+  title: Numeric limits in OpenAPI 3.0
+  version: 1.0.0
+paths:
+  /scores:
+    post:
+      operationId: addScore
+      parameters:
+        - name: count
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            exclusiveMinimum: true
+            maximum: 5
+            exclusiveMaximum: false
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: number
+              minimum: 0.5
+              exclusiveMinimum: false
+              maximum: 2.5
+              exclusiveMaximum: true
+              multipleOf: 0.5
+      responses:
+        '204': {description: Saved}

@@ -15,6 +15,24 @@ components:
       type: array
       items: {type: string}
       minItems: 1.5
+    BooleanExclusiveBound:
+      type: number
+      exclusiveMinimum: true
+    InfiniteBound:
+      type: integer
+      maximum: .inf
+    ZeroDivisor:
+      type: number
+      multipleOf: 0
+    NegativeDivisor:
+      type: integer
+      multipleOf: -2
+    InfiniteDivisor:
+      type: number
+      multipleOf: .inf
+    StringDivisor:
+      type: number
+      multipleOf: '0.1'
     NumericType:
       type: 5
     ObjectInEnum:
