@@ -105,23 +105,12 @@ final class EndpointsRenderer
             return $runtime;
         }
 
-        $hasComposition =
-            Iter\contains($required, 'oneOf')
-            || Iter\contains($required, 'allOf');
-
-        $composition = $hasComposition
-            ? RuntimeTemplate::load('OpenApiCompositionType')
-            : new Ok(null);
-
-        if (!$composition->ok) {
-            return $composition;
+        $bodies = Vec\concat($methods, $runtime->data);
+        $runtimeClasses = PhpTemplateLoader::dependencies($bodies);
+        if (!$runtimeClasses->ok) {
+            return $runtimeClasses;
         }
 
-        $runtimeClasses = $composition->data instanceof Class_
-            ? [$composition->data]
-            : [];
-
-        $bodies = Vec\concat($methods, $runtime->data);
         $class = new Class_('Endpoints', [
             'flags' => Modifiers::FINAL,
             'stmts' => $bodies,
@@ -139,7 +128,7 @@ final class EndpointsRenderer
         $scope = new Namespace_($name, [
             ...$imports,
             $class,
-            ...$runtimeClasses,
+            ...$runtimeClasses->data,
         ]);
 
         $strict = new DeclareItem('strict_types', new Int_(1));
@@ -156,7 +145,7 @@ final class EndpointsRenderer
             return new Ok([]);
         }
 
-        $loaded = RuntimeTemplate::load('EndpointHelpers');
+        $loaded = PhpTemplateLoader::load('EndpointHelpers');
         if (!$loaded->ok) {
             return $loaded;
         }

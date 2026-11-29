@@ -23,8 +23,6 @@ final class CliTest extends TestCase
         self::assertSame('', $run['stdout']);
         self::assertSame(
             Str\join([
-                "warning[UNCHECKED_KEYWORD] {$schemas}/Constrained/properties/code/minLength: `minLength` is not checked by the generated type\n",
-                "warning[UNCHECKED_KEYWORD] {$schemas}/Constrained/properties/code/maxLength: `maxLength` is not checked by the generated type\n",
                 "warning[UNCHECKED_KEYWORD] {$schemas}/Constrained/properties/code/pattern: `pattern` is not checked by the generated type\n",
                 "warning[UNCHECKED_KEYWORD] {$schemas}/Constrained/properties/code/format: `format` is not checked by the generated type\n",
                 "warning[UNCHECKED_KEYWORD] {$schemas}/Constrained/properties/count/minimum: `minimum` is not checked by the generated type\n",

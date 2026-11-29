@@ -8,6 +8,13 @@ components:
     NegativeLength:
       type: string
       minLength: -1
+    NullLength:
+      type: string
+      maxLength: null
+    FractionalItemCount:
+      type: array
+      items: {type: string}
+      minItems: 1.5
     NumericType:
       type: 5
     ObjectInEnum:

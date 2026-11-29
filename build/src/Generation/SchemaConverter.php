@@ -115,6 +115,10 @@ final class SchemaConverter
         }
 
         $base = $lowered->data;
+        if ($base !== null) {
+            $base = self::applyLengthBounds($schema, $base);
+        }
+
         $branches = $base === null
             ? $composed->data
             : [...$composed->data, $base['fragment']];
@@ -152,6 +156,50 @@ final class SchemaConverter
 
         $allWarnings = Vec\concat($warnings, $fragment['warnings']);
         return new Ok([...$fragment, 'warnings' => $allWarnings]);
+    }
+
+    private static function applyLengthBounds(
+        SchemaNode $schema,
+        mixed $base,
+    ): mixed {
+        $values = $schema->values;
+        $types = $values['types'];
+        $isString = Iter\contains($types, 'string');
+        $isArray = Iter\contains($types, 'array');
+        if (!$isString && !$isArray) {
+            return $base;
+        }
+
+        $minKey = $isString ? 'minLength' : 'minItems';
+        $maxKey = $isString ? 'maxLength' : 'maxItems';
+        $min = $isString ? $values['minLength'] : $values['minItems'];
+        $max = $isString ? $values['maxLength'] : $values['maxItems'];
+        $consumed = $base['consumed'];
+        $alreadyChecked = Iter\contains($consumed, $minKey);
+        if ($min !== null && !$alreadyChecked) {
+            $consumed[] = $minKey;
+        }
+
+        if ($min === 0 || $alreadyChecked) {
+            $min = null;
+        }
+
+        if ($max !== null) {
+            $consumed[] = $maxKey;
+        }
+
+        $fragment = $base['fragment'];
+        if ($min !== null || $max !== null) {
+            $expression = PhpCode::selfCall('withLength', [
+                $fragment['expression'],
+                $min,
+                $max,
+            ]);
+
+            $fragment['expression'] = $expression;
+        }
+
+        return ['fragment' => $fragment, 'consumed' => $consumed];
     }
 
     public static function isAnnotation(string $keyword): bool {

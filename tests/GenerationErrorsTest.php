@@ -121,6 +121,16 @@ final class GenerationErrorsTest extends TestCase
                 ],
                 [
                     'code' => 'INVALID_SCHEMA',
+                    'pointer' => "{$schemas}/NullLength/maxLength",
+                    'reason' => 'expected uint, got null',
+                ],
+                [
+                    'code' => 'INVALID_SCHEMA',
+                    'pointer' => "{$schemas}/FractionalItemCount/minItems",
+                    'reason' => 'expected uint, got float',
+                ],
+                [
+                    'code' => 'INVALID_SCHEMA',
                     'pointer' => "{$schemas}/NumericType/type",
                     'reason' => 'expected string|vec<string>, got int',
                 ],

@@ -36,7 +36,7 @@ final class PhpCode
 
     public static function selfCall(
         string $method,
-        List<Expr> $args,
+        List<Expr|string|int|float|bool|null> $args,
     ): Expr\StaticCall {
         $factory = new BuilderFactory();
         return $factory->staticCall('self', $method, $args);

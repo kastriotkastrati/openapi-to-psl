@@ -17,7 +17,7 @@ paths:
           schema: {type: integer, minimum: 1}
         - name: X-Request-ID
           in: header
-          schema: {type: string, minLength: 1}
+          schema: {type: string, minLength: 1, maxLength: 3}
       responses:
         '200':
           description: OK
@@ -289,6 +289,15 @@ components:
           type: string
           minLength: 0
           readOnly: true
+        codes:
+          type: [array, 'null']
+          minItems: 1
+          maxItems: 2
+          items: {type: string, maxLength: 1}
+        mode:
+          type: string
+          enum: [quick, thorough]
+          maxLength: 5
     v1.Odd_name-here:
       type: object
       properties:

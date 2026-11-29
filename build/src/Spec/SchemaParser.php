@@ -60,7 +60,10 @@ final class SchemaParser
 
         $fields = get_object_vars($raw);
         $schemaType = self::schemaType();
-        $compositionType = Type\optional(Type\non_empty_vec($schemaType));
+        $branchesType = Type\non_empty_vec($schemaType);
+        $compositionType = Type\optional($branchesType);
+        $unsignedType = Type\uint();
+        $lengthType = Type\optional($unsignedType);
         $nodeType = Type\shape([
             '$ref' => Type\nullish(Type\string()),
             'type' => Type\nullish(Type\union(
@@ -75,7 +78,10 @@ final class SchemaParser
             'required' => Type\nullish(Type\vec(Type\string())),
             'items' => Type\nullish($schemaType),
             'additionalProperties' => Type\nullish($schemaType),
-            'minLength' => Type\nullish(Type\uint()),
+            'minLength' => $lengthType,
+            'maxLength' => $lengthType,
+            'minItems' => $lengthType,
+            'maxItems' => $lengthType,
             'minimum' => Type\nullish(Type\num()),
             'anyOf' => $compositionType,
             'oneOf' => $compositionType,
@@ -179,7 +185,18 @@ final class SchemaParser
             'required' => $required,
             'items' => $items->data,
             'additionalProperties' => $additional->data,
-            'minLength' => $values['minLength'],
+            'minLength' => array_key_exists('minLength', $values)
+                ? $values['minLength']
+                : null,
+            'maxLength' => array_key_exists('maxLength', $values)
+                ? $values['maxLength']
+                : null,
+            'minItems' => array_key_exists('minItems', $values)
+                ? $values['minItems']
+                : null,
+            'maxItems' => array_key_exists('maxItems', $values)
+                ? $values['maxItems']
+                : null,
             'minimum' => $values['minimum'],
             'compositions' => $compositions->data,
         ]);

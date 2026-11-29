@@ -1,6 +1,6 @@
 <?php declare(strict_types=1);
 
-namespace OpenApiToPsl\Generation\Template;
+namespace OpenApiToPsl\Generation\PhpTemplate;
 
 use Psl\Type;
 
@@ -38,6 +38,19 @@ final class EndpointHelpers
         }
 
         return $coerced;
+    }
+
+    /**
+     * @template T
+     * @param Type\TypeInterface<T> $domain
+     * @return Type\TypeInterface<T>
+     */
+    public static function withLength(
+        Type\TypeInterface $domain,
+        ?int $minimum,
+        ?int $maximum,
+    ): Type\TypeInterface {
+        return new OpenApiLengthType($domain, $minimum, $maximum);
     }
 
     /**

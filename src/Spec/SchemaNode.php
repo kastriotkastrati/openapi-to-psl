@@ -19,6 +19,9 @@ type SchemaValues = array{
     items: SchemaNode|BooleanSchema|null,
     additionalProperties: SchemaNode|BooleanSchema|null,
     minLength: ?NonNegativeInt,
+    maxLength: ?NonNegativeInt,
+    minItems: ?NonNegativeInt,
+    maxItems: ?NonNegativeInt,
     minimum: int|float|null,
     compositions: List<SchemaComposition>,
 };

@@ -38,6 +38,17 @@ final class GeneratedEndpointsTest extends TestCase
         ]));
     }
 
+    public function test_length_limits_are_checked_after_parameter_coercion(): void {
+        $accepted = Endpoints::validateGetPetRequestHeaders([
+            'X-Request-ID' => 123,
+        ]);
+
+        self::assertSame(['X-Request-ID' => '123'], $accepted);
+        self::assertNull(Endpoints::validateGetPetRequestHeaders([
+            'X-Request-ID' => 1234,
+        ]));
+    }
+
     public function test_components_and_empty_responses_are_not_public(): void {
         $methods = get_class_methods(Endpoints::class);
         self::assertContains('validateGetPetResponse200Body', $methods);
@@ -285,8 +296,70 @@ final class GeneratedEndpointsTest extends TestCase
         self::assertNull(Endpoints::validateComposeSchemaResponse203Body('1'));
     }
 
+    public function test_string_bounds_count_unicode_code_points(): void {
+        $body = ['code' => 'é猫🙂', 'count' => 5];
+        self::assertSame(
+            $body,
+            Endpoints::validateGetConstrainedResponse200Body($body),
+        );
+
+        $max = [...$body, 'code' => '🙂🙂🙂🙂🙂🙂🙂🙂'];
+        self::assertSame(
+            $max,
+            Endpoints::validateGetConstrainedResponse200Body($max),
+        );
+
+        self::assertNull(Endpoints::validateGetConstrainedResponse200Body([
+            ...$body,
+            'code' => 'é猫',
+        ]));
+
+        self::assertNull(Endpoints::validateGetConstrainedResponse200Body([
+            ...$body,
+            'code' => '123456789',
+        ]));
+
+        self::assertNull(Endpoints::validateGetConstrainedResponse200Body([
+            ...$body,
+            'code' => 123,
+        ]));
+    }
+
+    public function test_list_bounds_and_item_bounds_apply_to_nullable_lists(): void {
+        $body = ['code' => 'ABC', 'count' => 5];
+        foreach ([null, ['猫'], ['猫', 'a']] as $codes) {
+            $input = $body;
+            $input['codes'] = $codes;
+            self::assertSame(
+                $input,
+                Endpoints::validateGetConstrainedResponse200Body($input),
+            );
+        }
+
+        foreach ([[], ['x', 'y', 'z'], ['xy']] as $codes) {
+            $input = $body;
+            $input['codes'] = $codes;
+            self::assertNull(Endpoints::validateGetConstrainedResponse200Body(
+                $input,
+            ));
+        }
+    }
+
+    public function test_length_limits_also_apply_to_typed_enums(): void {
+        $body = ['code' => 'ABC', 'count' => 5, 'mode' => 'quick'];
+        self::assertSame(
+            $body,
+            Endpoints::validateGetConstrainedResponse200Body($body),
+        );
+
+        self::assertNull(Endpoints::validateGetConstrainedResponse200Body([
+            ...$body,
+            'mode' => 'thorough',
+        ]));
+    }
+
     public function test_unchecked_constraints_are_not_enforced(): void {
-        $body = ['code' => 'x', 'count' => 3, 'ratio' => -1];
+        $body = ['code' => 'abc', 'count' => 3, 'ratio' => -1];
         self::assertSame(
             $body,
             Endpoints::validateGetConstrainedResponse200Body($body),

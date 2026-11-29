@@ -29,14 +29,6 @@ final class EndpointsGeneratorTest extends TestCase
             [
                 self::unchecked(
                     '/components/schemas/Constrained/properties/code',
-                    'minLength',
-                ),
-                self::unchecked(
-                    '/components/schemas/Constrained/properties/code',
-                    'maxLength',
-                ),
-                self::unchecked(
-                    '/components/schemas/Constrained/properties/code',
                     'pattern',
                 ),
                 self::unchecked(
@@ -101,6 +93,8 @@ final class EndpointsGeneratorTest extends TestCase
             'class OpenApiCompositionType',
             $source,
         );
+
+        self::assertStringNotContainsString('class OpenApiLengthType', $source);
     }
 
     public function test_generates_from_an_openapi_3_0_json_document(): void {

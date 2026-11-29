@@ -2,19 +2,50 @@
 
 namespace OpenApiToPsl\Generation;
 
-use OpenApiToPsl\{Err, Ok, Result};
-use type OpenApiToPsl\{GenerationError, Result};
-use PhpParser\Node\Stmt\Class_;
+use OpenApiToPsl\{Diagnostics, Err, Ok, Result};
+
+use PhpParser\Node\Expr\New_;
+use PhpParser\Node\Name;
+use PhpParser\Node\Stmt\{Class_, ClassMethod};
 use PhpParser\NodeFinder;
 use PhpParser\ParserFactory;
+use Psl\Iter;
+use Psl\Vec;
 
-final class RuntimeTemplate
+
+
+/** Parses PHP templates so the generator can embed their code and PHPDoc. */
+final class PhpTemplateLoader
 {
+    private const array EMBEDDED = [
+        'OpenApiCompositionType',
+        'OpenApiLengthType',
+    ];
+
+    public static function dependencies(
+        array $methods,
+    ): mixed {
+        $finder = new NodeFinder();
+        $constructors = $finder->findInstanceOf($methods, New_::class);
+        $classes = Vec\map($constructors, static function ($node) {
+            $name = $node->class;
+            return $name instanceof Name ? $name->toString() : null;
+        });
+
+        $required = Vec\filter(self::EMBEDDED, static fn($name) => Iter\contains(
+            $classes,
+            $name,
+        ));
+
+        $templates = Vec\map($required, self::load(...));
+        return Diagnostics::collect($templates);
+    }
+
     public static function load(
-        'EndpointHelpers'|'OpenApiCompositionType' $name,
-    ): Result<Class_, NonEmptyList<GenerationError>> {
+        mixed $name,
+    ): mixed {
         $directory = __DIR__;
-        $path = "{$directory}/Template/{$name}.php";
+        $path = "{$directory}/PhpTemplate/{$name}.php";
         $pointer = "/templates/{$name}.php";
         $isReadable = is_readable($path);
         if (!$isReadable) {
@@ -51,7 +82,7 @@ final class RuntimeTemplate
     private static function invalid(
         string $pointer,
         string $reason,
-    ): Err<NonEmptyList<GenerationError>> {
+    ): Err {
         return new Err([[
             'code' => 'INVALID_TEMPLATE',
             'pointer' => $pointer,

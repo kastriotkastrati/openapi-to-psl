@@ -42,7 +42,7 @@ Generate `Endpoints.php`:
 bin/openapi-to-psl openapi.yaml Demo Endpoints.php
 ```
 
-Pass decoded values to the validators. The generated file needs `php-standard-library/type`.
+Pass decoded values to the validators. The generated file needs `php-standard-library/type`, plus `php-standard-library/str` when it checks string length.
 
 ```php
 <?php
@@ -56,8 +56,10 @@ $created = Demo\Endpoints::validateCreatePetResponse201Body(['id' => 1]);
 
 Invalid data returns `null`, not an exception. A valid JSON `null` also returns `null` if the schema allows it.
 
+Typed strings support `minLength` and `maxLength`; typed arrays support `minItems` and `maxItems`.
+
 `anyOf`, `oneOf`, and `allOf` work with supported schemas. `allOf` checks every branch at runtime; its PHPDoc uses the first branch’s type.
 
 ## Development
 
-`./scripts/build` regenerates `build/` using `typedhp`.
+`./scripts/build` regenerates `build/` using `typedhp`. The generator embeds helper code and PHPDoc from `src/Generation/PhpTemplate/` in the generated file.

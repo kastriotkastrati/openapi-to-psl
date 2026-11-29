@@ -1,6 +1,6 @@
 <?php declare(strict_types=1);
 
-namespace OpenApiToPsl\Generation\Template;
+namespace OpenApiToPsl\Generation\PhpTemplate;
 
 use Psl\Type;
 
