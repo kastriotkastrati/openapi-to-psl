@@ -4,9 +4,17 @@ Generates plain PHP [PSL](https://github.com/azjezz/psl) validators for a subset
 
 Only JSON bodies get validators (`application/json` and concrete `application/*+json` types). An `UNCHECKED_KEYWORD` warning means a constraint such as `pattern` is not enforced.
 
-## Run
+## Install with Composer
 
-PHP 8.5 and Composer. No typedhp needed.
+Requires PHP 8.5 and Composer. The package includes compiled PHP and runs without typedhp.
+
+```sh
+composer config repositories.openapi-to-psl vcs https://github.com/kastriotkastrati/openapi-to-psl
+composer require --dev kastriotkastrati/openapi-to-psl
+vendor/bin/openapi-to-psl <spec> <namespace> <output-file>
+```
+
+## Run from a checkout
 
 ```sh
 composer install --no-dev
@@ -39,7 +47,7 @@ paths:
 Generate `Endpoints.php`:
 
 ```sh
-bin/openapi-to-psl openapi.yaml Demo Endpoints.php
+vendor/bin/openapi-to-psl openapi.yaml Demo Endpoints.php
 ```
 
 Pass decoded values to the validators. Generated files need `php-standard-library/type`, plus `php-standard-library/str` for string length and numeric constraints or `php-standard-library/vec` for tuples.
