@@ -1,0 +1,15 @@
+openapi: 3.0.3
+info: {title: Boolean object flags, version: 1.0.0}
+paths:
+  /objects:
+    get:
+      operationId: objectFlags
+      responses:
+        '200':
+          description: Keep extra keys
+          content:
+            application/json: {schema: {type: object, additionalProperties: true}}
+        '201':
+          description: Only an empty object is permitted
+          content:
+            application/json: {schema: {type: object, additionalProperties: false}}

@@ -6,7 +6,9 @@ paths: {}
 components:
   schemas:
     NoType:
-      description: Any value.
+      pattern: abc
+    UnknownKeyword:
+      madeUpConstraint: true
     TwoTypes:
       type: [string, integer]
     OnlyNull:
@@ -15,16 +17,11 @@ components:
       type: file
     NoItems:
       type: array
-    FreeForm:
-      type: object
     PropertiesAndMap:
       type: object
       properties:
         a: {type: string}
       additionalProperties: {type: string}
-    BooleanItems:
-      type: array
-      items: true
     UndefinedRequired:
       type: object
       required: [a, b]

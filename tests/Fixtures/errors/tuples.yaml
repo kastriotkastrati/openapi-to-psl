@@ -1,0 +1,18 @@
+openapi: 3.1.0
+info: {title: Malformed tuples, version: 1.0.0}
+paths: {}
+components:
+  schemas:
+    EmptyPrefix:
+      type: array
+      prefixItems: []
+    InvalidPosition:
+      type: array
+      prefixItems: [{type: string}, 3]
+    InvalidChild:
+      type: array
+      prefixItems: [{type: string}, {type: integer, minimum: 'three'}]
+    InvalidTail:
+      type: array
+      prefixItems: [{type: string}]
+      items: null

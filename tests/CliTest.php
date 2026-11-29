@@ -47,14 +47,14 @@ final class CliTest extends TestCase
         ]);
 
         $isWritten = file_exists($output);
-        $suffix = 'and PSL has no lazy type to build it with';
+        $suffix = 'without descending into an input field or item';
         self::assertSame(1, $run['exit']);
         self::assertSame('', $run['stdout']);
         self::assertSame(
             Str\join([
-                "error[RECURSIVE_SCHEMA] /components/schemas/Node: the schema is recursive through `Node`, {$suffix}\n",
-                "error[RECURSIVE_SCHEMA] /components/schemas/A: the schema is recursive through `A`, `B`, {$suffix}\n",
-                "error[RECURSIVE_SCHEMA] /components/schemas/B: the schema is recursive through `B`, `A`, {$suffix}\n",
+                "error[RECURSIVE_SCHEMA] /components/schemas/Node: the schema is recursive through `Node` {$suffix}\n",
+                "error[RECURSIVE_SCHEMA] /components/schemas/A: the schema is recursive through `A`, `B` {$suffix}\n",
+                "error[RECURSIVE_SCHEMA] /components/schemas/B: the schema is recursive through `B`, `A` {$suffix}\n",
             ], ''),
             $run['stderr'],
         );

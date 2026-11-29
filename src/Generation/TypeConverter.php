@@ -155,6 +155,11 @@ final class TypeConverter
         SchemaIndex $index,
     ): Result<Lowered, NonEmptyList<GenerationError>> {
         $items = $node->values['items'];
+        $prefix = $node->values['prefixItems'];
+        if ($prefix !== []) {
+            return TupleConverter::convert($prefix, $items, $index);
+        }
+
         if ($items === null) {
             return new Err([[
                 'code' => 'MISSING_ITEMS',
@@ -162,7 +167,7 @@ final class TypeConverter
             ]]);
         }
 
-        $converted = SchemaConverter::convert($items, $index);
+        $converted = SchemaConverter::descend($items, $index);
         if (!$converted->ok) {
             return $converted;
         }

@@ -1,0 +1,9 @@
+openapi: 3.0.3
+info: {title: Unsupported tuples, version: 1.0.0}
+paths: {}
+components:
+  schemas:
+    Tuple:
+      type: array
+      prefixItems: [{type: string}]
+      items: {type: integer}

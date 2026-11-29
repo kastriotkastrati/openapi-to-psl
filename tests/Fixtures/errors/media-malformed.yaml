@@ -1,0 +1,19 @@
+openapi: 3.1.0
+info: { title: Malformed Media, version: 1.0.0 }
+paths:
+  /widgets:
+    post:
+      operationId: writeWidget
+      requestBody:
+        content:
+          application/json:
+            schema: { type: string }
+          Application/Vnd.Widget+JSON:
+            example: 7
+      responses:
+        '200':
+          description: Widget
+          content:
+            application/problem+json: null
+            application/json:
+              schema: { type: string }

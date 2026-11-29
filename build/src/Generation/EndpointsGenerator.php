@@ -5,6 +5,8 @@ namespace OpenApiToPsl\Generation;
 use OpenApiToPsl\{Ascii, Diagnostics, Err, Ok};
 
 
+use OpenApiToPsl\Spec\{BooleanSchema, SchemaNode};
+
 use PhpParser\Node\Expr;
 use Psl\Dict;
 use Psl\Iter;
@@ -40,15 +42,17 @@ final class EndpointsGenerator
         }
 
         $entries = $named->data;
-        $index = Dict\reindex($entries, static fn($it) => $it['name']);
-        $compiled = Vec\map($entries, static function ($entry) use ($index) {
-            $result = SchemaConverter::convert($entry['schema'], $index);
-            if (!$result->ok) {
-                return $result;
-            }
+        $byName = Dict\reindex($entries, static fn($it) => $it['name']);
+        $index = [
+            'entries' => $byName,
+            'descended' => false,
+            'deferredDocs' => [],
+        ];
 
-            return new Ok(['entry' => $entry, 'fragment' => $result->data]);
-        });
+        $compiled = Vec\map($entries, static fn($entry) => self::compile(
+            $entry,
+            $index,
+        ));
 
         $methods = Vec\flat_map($compiled, static fn($result) => (
             $result->ok ? [$result->data] : []
@@ -63,10 +67,20 @@ final class EndpointsGenerator
         $references = static function (Expr $expression) use (
             $schemaNames,
         ): array {
-            $calls = SelfCalls::names($expression);
-            return Vec\flat_map($calls, static fn($it) => (
-                array_key_exists($it, $schemaNames) ? [$schemaNames[$it]] : []
-            ));
+            $calls = SelfCalls::references($expression);
+            return Vec\flat_map($calls, static function ($call) use (
+                $schemaNames,
+            ) {
+                $method = $call['method'];
+                if (!array_key_exists($method, $schemaNames)) {
+                    return [];
+                }
+
+                return [[
+                    'name' => $schemaNames[$method],
+                    'descended' => $call['descended'],
+                ]];
+            });
         };
 
         $nodes = Vec\map($methods, static function ($method) use ($references) {
@@ -120,17 +134,62 @@ final class EndpointsGenerator
             return $endpointMethods;
         }
 
-        $endpoints = $endpointMethods->data;
-        $roots = Vec\flat_map($endpoints, static fn($it) => $references(
-            $it['fragment']['expression'],
+        $deferred = SchemaCycles::deferredReferences($graph);
+        $reachable = Vec\map($endpointMethods->data, static function ($it) use (
+            $references,
+            $graph,
+            $deferred,
+        ) {
+            $refs = $references($it['fragment']['expression']);
+            $roots = Vec\map($refs, static fn($ref) => $ref['name']);
+            $dependencies = SchemaCycles::dependencies($graph, $roots);
+            $isRecursive = Iter\any(
+                Vec\keys($dependencies),
+                static fn($name) => array_key_exists($name, $deferred),
+            );
+
+            return [
+                'endpoint' => [...$it, 'recursive' => $isRecursive],
+                'dependencies' => $dependencies,
+            ];
+        });
+
+        $endpoints = Vec\map($reachable, static fn($it) => $it['endpoint']);
+        $used = Dict\merge(
+            [],
+            ...Vec\map($reachable, static fn($it) => $it['dependencies']),
+        );
+
+        $components = Vec\flat_map($methods, static fn($it) => (
+            array_key_exists($it['entry']['name'], $used) ? [$it] : []
         ));
 
-        $used = SchemaCycles::dependencies($graph, $roots);
-        $components = Vec\filter($methods, static fn($it) => Iter\contains_key(
-            $used,
-            $it['entry']['name'],
-        ));
+        $rewritten = Vec\map($components, static function ($it) use (
+            $deferred,
+            $byName,
+            $index,
+        ) {
+            $entry = $it['entry'];
+            $name = $entry['name'];
+            if (!array_key_exists($name, $deferred)) {
+                return new Ok($it);
+            }
 
+            $targets = $deferred[$name];
+            $targetEntries = Dict\select_keys($byName, $targets);
+            $docs = Dict\map($targetEntries, static fn($target) => self::deferredDoc(
+                $target['schema'],
+            ));
+
+            return self::compile($entry, [...$index, 'deferredDocs' => $docs]);
+        });
+
+        $renderable = Diagnostics::collect($rewritten);
+        if (!$renderable->ok) {
+            return $renderable;
+        }
+
+        $components = $renderable->data;
         $allMethods = Vec\concat($components, $endpoints);
         $warnings = Vec\flat_map(
             $allMethods,
@@ -148,5 +207,46 @@ final class EndpointsGenerator
         }
 
         return new Ok(['source' => $rendered->data, 'warnings' => $warnings]);
+    }
+
+    private static function compile(
+        mixed $entry,
+        mixed $index,
+    ): mixed {
+        $result = SchemaConverter::convert($entry['schema'], $index);
+        if (!$result->ok) {
+            return $result;
+        }
+
+        return new Ok(['entry' => $entry, 'fragment' => $result->data]);
+    }
+
+    private static function deferredDoc(SchemaNode|BooleanSchema $schema): string {
+        // Acyclic PHPDoc aliases preserve the outer structure, but cannot name
+        // the recursive child type. Widen only deferred reference positions.
+        $json = 'array<array-key, mixed>|bool|float|int|string|null';
+        if (
+            $schema instanceof BooleanSchema
+            || $schema->values['compositions'] !== []
+        ) {
+            return $json;
+        }
+
+        $types = $schema->values['types'];
+        $type = (static function () use ($types) {
+            if (Iter\contains($types, 'array')) {
+                return 'list<mixed>';
+            }
+
+            return Iter\contains($types, 'object')
+                ? 'array<array-key, mixed>'
+                : null;
+        })();
+
+        if ($type === null) {
+            return $json;
+        }
+
+        return TypeConverter::isNullable($schema) ? "{$type}|null" : $type;
     }
 }

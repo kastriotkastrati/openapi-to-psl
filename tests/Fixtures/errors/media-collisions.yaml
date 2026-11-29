@@ -1,0 +1,20 @@
+openapi: 3.1.0
+info: { title: Media Collisions, version: 1.0.0 }
+paths:
+  /widgets:
+    post:
+      operationId: writeWidget
+      requestBody:
+        content:
+          application/json:
+            schema: { type: integer }
+          APPLICATION/JSON:
+            schema: { type: string }
+      responses:
+        '200':
+          description: Widget
+          content:
+            application/vnd.widget+json:
+              schema: { type: integer }
+            application/vnd-widget+json:
+              schema: { type: string }

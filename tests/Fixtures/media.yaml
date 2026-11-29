@@ -1,0 +1,26 @@
+openapi: 3.1.0
+info: { title: Media, version: 1.0.0 }
+paths:
+  /widgets:
+    post:
+      operationId: writeWidget
+      requestBody:
+        content:
+          Application/Vnd.Widget+JSON:
+            schema: { type: integer }
+          Application/JSON:
+            schema: { type: string }
+      responses:
+        '200':
+          description: Widget
+          content:
+            application/vnd.widget+json:
+              schema: { type: boolean }
+            application/problem+json:
+              schema: { type: integer }
+        '422':
+          description: Problem
+          content:
+            text/plain: ignored
+            application/problem+json:
+              schema: { type: string }

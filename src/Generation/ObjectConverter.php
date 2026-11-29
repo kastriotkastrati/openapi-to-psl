@@ -76,7 +76,7 @@ final class ObjectConverter
                 ]]);
             }
 
-            $converted = SchemaConverter::convert($additional, $index);
+            $converted = SchemaConverter::descend($additional, $index);
             if (!$converted->ok) {
                 return $converted;
             }
@@ -103,28 +103,20 @@ final class ObjectConverter
         $isClosed = $additional instanceof BooleanSchema && !$additional->value;
         $shapeKind = $isClosed ? 'closed' : 'open';
         if (!$hasProperties) {
-            $hasComposition = $node->values['compositions'] !== [];
-            if ($hasComposition) {
-                $expression = PhpCode::shape([], $shapeKind);
-                $doc = $isClosed ? 'array{}' : 'array<array-key, mixed>';
-                $fragment = PhpCode::fragment($expression, $doc);
-                return new Ok([
-                    'fragment' => $fragment,
-                    'consumed' => self::CONSUMED,
-                ]);
-            }
-
-            return new Err([[
-                'code' => 'OBJECT_WITHOUT_PROPERTIES',
-                'pointer' => $node->pointer,
-            ]]);
+            $expression = PhpCode::shape([], $shapeKind);
+            $doc = $isClosed ? 'array{}' : 'array<array-key, mixed>';
+            $fragment = PhpCode::fragment($expression, $doc);
+            return new Ok([
+                'fragment' => $fragment,
+                'consumed' => self::CONSUMED,
+            ]);
         }
 
         $converted = Vec\map($properties, static function ($property) use (
             $index,
             $required,
         ) {
-            $result = SchemaConverter::convert($property['schema'], $index);
+            $result = SchemaConverter::descend($property['schema'], $index);
             if (!$result->ok) {
                 return $result;
             }

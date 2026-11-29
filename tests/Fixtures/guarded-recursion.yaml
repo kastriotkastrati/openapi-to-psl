@@ -1,0 +1,96 @@
+openapi: 3.1.0
+info:
+  title: Guarded recursive schemas
+  version: 1.0.0
+paths:
+  /node:
+    get:
+      operationId: getNode
+      responses:
+        '200':
+          description: Node
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Node'}
+  /branches:
+    get:
+      operationId: getBranches
+      responses:
+        '200':
+          description: Branches
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Branches'}
+  /tuple:
+    get:
+      operationId: getTuple
+      responses:
+        '200':
+          description: Recursive tuple
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RecursiveTuple'}
+  /dictionary:
+    get:
+      operationId: getDictionary
+      responses:
+        '200':
+          description: Dictionary
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Dictionary'}
+  /mutual:
+    get:
+      operationId: getMutual
+      responses:
+        '200':
+          description: Mutually recursive nodes
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Mutual'}
+  /query:
+    get:
+      operationId: getQuery
+      parameters:
+        - {in: query, name: node, required: true, schema: {$ref: '#/components/schemas/Node'}}
+      responses:
+        '204': {description: No content}
+components:
+  schemas:
+    Node:
+      type: object
+      required: [id]
+      additionalProperties: false
+      properties:
+        id: {type: integer}
+        child: {$ref: '#/components/schemas/Node'}
+    Branches:
+      type: array
+      items: {$ref: '#/components/schemas/Branches'}
+      maxItems: 2
+    RecursiveTuple:
+      type: array
+      prefixItems:
+        - {$ref: '#/components/schemas/RecursiveTuple'}
+        - {type: string}
+      items: {$ref: '#/components/schemas/RecursiveTuple'}
+    Dictionary:
+      type: object
+      additionalProperties: {$ref: '#/components/schemas/Dictionary'}
+    Mutual:
+      allOf:
+        - {$ref: '#/components/schemas/Left'}
+    Left:
+      type: object
+      required: [right]
+      properties:
+        right: {$ref: '#/components/schemas/Right'}
+    Right:
+      type: object
+      required: [label]
+      properties:
+        label: {type: string}
+        left: {$ref: '#/components/schemas/Mutual'}
+    Pruned:
+      type: array
+      items: {$ref: '#/components/schemas/Pruned'}

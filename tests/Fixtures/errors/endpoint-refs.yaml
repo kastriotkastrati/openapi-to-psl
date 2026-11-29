@@ -1,0 +1,32 @@
+openapi: 3.1.0
+info: {title: Invalid endpoint references, version: 1.0.0}
+paths:
+  /invalid-references:
+    parameters:
+      - {$ref: '#/components/responses/A'}
+      - {$ref: null}
+      - {$ref: '#/components/parameters/Bad%2G'}
+      - {$ref: '#/components/parameters/Bad~~01'}
+      - {$ref: '#/components/parameters/Bad%2FPath'}
+    post:
+      operationId: invalidReferences
+      requestBody: {$ref: './other.yaml#/components/requestBodies/Update'}
+      responses:
+        '200': {$ref: '#/components/responses/A'}
+        '201': {$ref: '#/components/responses/NotAnObject'}
+        '202': {$ref: '#/components/responses/MissingAlias'}
+        '203': {$ref: '#/components/responses/Self'}
+  /invalid-component-map:
+    post:
+      operationId: invalidComponentMap
+      requestBody: {$ref: '#/components/requestBodies/Update'}
+      responses:
+        '204': {description: No content}
+components:
+  requestBodies: []
+  responses:
+    A: {$ref: '#/components/responses/B'}
+    B: {$ref: '#/components/responses/%41'}
+    Self: {$ref: '#/components/responses/Self'}
+    NotAnObject: 1
+    MissingAlias: {$ref: '#/components/responses/Absent~1Response'}

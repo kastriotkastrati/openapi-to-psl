@@ -61,7 +61,13 @@ final class EndpointsGeneratorTest extends TestCase
             'oneOf',
         ];
 
-        $unused = ['componentUnusedSchema', 'coerceOrNull', 'allOf'];
+        $unused = [
+            'componentUnusedSchema',
+            'componentUnusedCycleSchema',
+            'coerceOrNull',
+            'allOf',
+        ];
+
         foreach ($required as $method) {
             self::assertStringContainsString(
                 "private static function {$method}(",
@@ -75,6 +81,11 @@ final class EndpointsGeneratorTest extends TestCase
 
         self::assertStringContainsString(
             'class OpenApiCompositionType',
+            $source,
+        );
+
+        self::assertStringNotContainsString(
+            'class OpenApiDeferredType',
             $source,
         );
 

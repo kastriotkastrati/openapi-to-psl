@@ -48,7 +48,6 @@ type GenerationError = array{
             |'MISSING_VERSION'
             |'MISSING_TYPE'
             |'MISSING_ITEMS'
-            |'OBJECT_WITHOUT_PROPERTIES'
             |'PROPERTIES_WITH_ADDITIONAL_SCHEMA'
             |'BOOLEAN_SCHEMA'
             |'NON_FINITE_ENUM_VALUE'
@@ -129,12 +128,9 @@ final class Diagnostics
                 => "the property name `{$error['property']}` cannot be written in a docblock; it contains {$unsafeText}",
             'MISSING_TYPE' => 'the schema has no `type`, `enum` or `$ref`',
             'MISSING_ITEMS' => 'an array schema needs `items`',
-            'OBJECT_WITHOUT_PROPERTIES'
-                => 'an object schema needs `properties` or a schema in `additionalProperties`',
             'PROPERTIES_WITH_ADDITIONAL_SCHEMA'
                 => '`properties` together with a schema in `additionalProperties` is not supported yet',
-            'BOOLEAN_SCHEMA'
-                => 'a boolean schema is only supported as `additionalProperties`',
+            'BOOLEAN_SCHEMA' => 'a boolean Schema Object requires OpenAPI 3.1',
             'NON_FINITE_ENUM_VALUE' => 'an enum value must be a finite number',
             'UNSAFE_ENUM_VALUE'
                 => "the enum value cannot be written in a docblock; it contains {$unsafeText}",
@@ -160,7 +156,7 @@ final class Diagnostics
 
     private static function recursionMessage(NonEmptyList<string> $cycle): string {
         $names = Str\join($cycle, '`, `');
-        return "the schema is recursive through `{$names}`, and PSL has no lazy type to build it with";
+        return "the schema is recursive through `{$names}` without descending into an input field or item";
     }
 
     private static function line(

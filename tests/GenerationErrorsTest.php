@@ -46,9 +46,9 @@ final class GenerationErrorsTest extends TestCase
                     'reason' => 'parameter location `cookie` is not supported',
                 ],
                 [
-                    'code' => 'UNSUPPORTED_ENDPOINT',
+                    'code' => 'INVALID_ENDPOINT',
                     'pointer' => '/paths/~1pets/post/requestBody/$ref',
-                    'reason' => 'request body and response references are not supported',
+                    'reason' => 'reference target `/components/requestBodies/CreatePet` does not exist',
                 ],
             ],
         ];
@@ -61,6 +61,40 @@ final class GenerationErrorsTest extends TestCase
                 'reason' => 'duplicate validator method `validateGetpetResponse200Body()`',
             ]],
         ];
+
+        yield 'json media keys collide after case or punctuation normalization' =>
+            [
+                'media-collisions.yaml',
+                [
+                    [
+                        'code' => 'INVALID_ENDPOINT',
+                        'pointer' => '/paths/~1widgets/post/requestBody/content/APPLICATION~1JSON/schema',
+                        'reason' => 'duplicate validator method `validateWriteWidgetRequestBody()`',
+                    ],
+                    [
+                        'code' => 'INVALID_ENDPOINT',
+                        'pointer' => '/paths/~1widgets/post/responses/200/content/application~1vnd-widget+json/schema',
+                        'reason' => 'duplicate validator method `validateWriteWidgetResponse200ApplicationVndWidgetJsonBody()`',
+                    ],
+                ],
+            ];
+
+        yield 'malformed json representations are not replaced by valid siblings' =>
+            [
+                'media-malformed.yaml',
+                [
+                    [
+                        'code' => 'INVALID_ENDPOINT',
+                        'pointer' => '/paths/~1widgets/post/requestBody/content/Application~1Vnd.Widget+JSON/schema',
+                        'reason' => 'a JSON body needs `schema`',
+                    ],
+                    [
+                        'code' => 'INVALID_ENDPOINT',
+                        'pointer' => '/paths/~1widgets/post/responses/200/content/application~1problem+json',
+                        'reason' => 'expected object, got null',
+                    ],
+                ],
+            ];
     }
 
     public static function documentErrors(): iterable<string, array{string, List<GenerationError>}> {
@@ -197,7 +231,7 @@ final class GenerationErrorsTest extends TestCase
 
     public static function schemaErrors(): iterable<string, array{string, List<GenerationError>}> {
         $schemas = '/components/schemas';
-        yield 'not, discriminators and tuples' => [
+        yield 'not and discriminators' => [
             'unsupported-keywords.yaml',
             [
                 [
@@ -210,10 +244,40 @@ final class GenerationErrorsTest extends TestCase
                     'pointer' => "{$schemas}/Discriminated/discriminator",
                     'keyword' => 'discriminator',
                 ],
+            ],
+        ];
+
+        yield 'prefixItems is unavailable in OpenAPI 3.0' => [
+            'tuples-3.0.yaml',
+            [[
+                'code' => 'UNSUPPORTED_KEYWORD',
+                'pointer' => "{$schemas}/Tuple/prefixItems",
+                'keyword' => 'prefixItems',
+            ]],
+        ];
+
+        yield 'malformed tuple keywords and child schemas' => [
+            'tuples.yaml',
+            [
                 [
-                    'code' => 'UNSUPPORTED_KEYWORD',
-                    'pointer' => "{$schemas}/Tuple/prefixItems",
-                    'keyword' => 'prefixItems',
+                    'code' => 'INVALID_SCHEMA',
+                    'pointer' => "{$schemas}/EmptyPrefix/prefixItems",
+                    'reason' => 'expected non-empty-vec<object|bool>, got array',
+                ],
+                [
+                    'code' => 'INVALID_SCHEMA',
+                    'pointer' => "{$schemas}/InvalidPosition/prefixItems/1",
+                    'reason' => 'expected object|bool, got int',
+                ],
+                [
+                    'code' => 'INVALID_SCHEMA',
+                    'pointer' => "{$schemas}/InvalidChild/prefixItems/1/minimum",
+                    'reason' => 'expected a finite number',
+                ],
+                [
+                    'code' => 'INVALID_SCHEMA',
+                    'pointer' => "{$schemas}/InvalidTail/items",
+                    'reason' => 'expected object|bool, got null',
                 ],
             ],
         ];
@@ -292,7 +356,7 @@ final class GenerationErrorsTest extends TestCase
             ],
         ];
 
-        yield 'schemas that refer to themselves' => [
+        yield 'same-instance schema cycles' => [
             'recursive.yaml',
             [
                 [
@@ -313,10 +377,67 @@ final class GenerationErrorsTest extends TestCase
             ],
         ];
 
+        yield 'OpenAPI 3.0 rejects 3.1 boolean schemas and const' => [
+            'basic-schemas-3.0.yaml',
+            [
+                [
+                    'code' => 'BOOLEAN_SCHEMA',
+                    'pointer' => "{$schemas}/TrueSchema",
+                ],
+                [
+                    'code' => 'BOOLEAN_SCHEMA',
+                    'pointer' => "{$schemas}/BooleanItems/items",
+                ],
+                [
+                    'code' => 'BOOLEAN_SCHEMA',
+                    'pointer' => "{$schemas}/BooleanProperty/properties/key",
+                ],
+                [
+                    'code' => 'BOOLEAN_SCHEMA',
+                    'pointer' => "{$schemas}/BooleanBranch/allOf/1",
+                ],
+                [
+                    'code' => 'UNSUPPORTED_KEYWORD',
+                    'pointer' => "{$schemas}/ConstNumber/const",
+                    'keyword' => 'const',
+                ],
+                [
+                    'code' => 'UNSUPPORTED_KEYWORD',
+                    'pointer' => "{$schemas}/ConstNull/const",
+                    'keyword' => 'const',
+                ],
+            ],
+        ];
+
+        yield 'const requires a scalar value or null' => [
+            'const.yaml',
+            [
+                [
+                    'code' => 'INVALID_SCHEMA',
+                    'pointer' => "{$schemas}/ObjectConst/const",
+                    'reason' => 'expected scalar, got object',
+                ],
+                [
+                    'code' => 'INVALID_SCHEMA',
+                    'pointer' => "{$schemas}/ListConst/const",
+                    'reason' => 'expected scalar, got array',
+                ],
+                [
+                    'code' => 'INVALID_SCHEMA',
+                    'pointer' => "{$schemas}/InfiniteConst/const",
+                    'reason' => 'expected a finite number',
+                ],
+            ],
+        ];
+
         yield 'types and object shapes v1 cannot build' => [
             'types.yaml',
             [
                 ['code' => 'MISSING_TYPE', 'pointer' => "{$schemas}/NoType"],
+                [
+                    'code' => 'MISSING_TYPE',
+                    'pointer' => "{$schemas}/UnknownKeyword",
+                ],
                 [
                     'code' => 'UNSUPPORTED_TYPE',
                     'pointer' => "{$schemas}/TwoTypes/type",
@@ -329,16 +450,8 @@ final class GenerationErrorsTest extends TestCase
                 ],
                 ['code' => 'MISSING_ITEMS', 'pointer' => "{$schemas}/NoItems"],
                 [
-                    'code' => 'OBJECT_WITHOUT_PROPERTIES',
-                    'pointer' => "{$schemas}/FreeForm",
-                ],
-                [
                     'code' => 'PROPERTIES_WITH_ADDITIONAL_SCHEMA',
                     'pointer' => "{$schemas}/PropertiesAndMap/additionalProperties",
-                ],
-                [
-                    'code' => 'BOOLEAN_SCHEMA',
-                    'pointer' => "{$schemas}/BooleanItems/items",
                 ],
                 [
                     'code' => 'UNDEFINED_REQUIRED_PROPERTY',

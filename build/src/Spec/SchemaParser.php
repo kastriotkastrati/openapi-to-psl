@@ -58,11 +58,35 @@ final class SchemaParser
         string $pointer,
     ): mixed {
         if (!$raw instanceof stdClass) {
-            $schema = new BooleanSchema($pointer, $raw);
-            return new Ok($schema);
+            if ($this->dialect === '3.0') {
+                return new Err([[
+                    'code' => 'BOOLEAN_SCHEMA',
+                    'pointer' => $pointer,
+                ]]);
+            }
+
+            return new Ok(new BooleanSchema($pointer, $raw));
         }
 
         $fields = get_object_vars($raw);
+        $hasConst = array_key_exists('const', $fields);
+        if ($hasConst && $this->dialect === '3.0') {
+            return new Err([[
+                'code' => 'UNSUPPORTED_KEYWORD',
+                'pointer' => JsonPointer::append($pointer, 'const'),
+                'keyword' => 'const',
+            ]]);
+        }
+
+        $hasPrefixItems = array_key_exists('prefixItems', $fields);
+        if ($hasPrefixItems && $this->dialect === '3.0') {
+            return new Err([[
+                'code' => 'UNSUPPORTED_KEYWORD',
+                'pointer' => JsonPointer::append($pointer, 'prefixItems'),
+                'keyword' => 'prefixItems',
+            ]]);
+        }
+
         $schemaType = self::schemaType();
         $branchesType = Type\non_empty_vec($schemaType);
         $compositionType = Type\optional($branchesType);
@@ -75,12 +99,16 @@ final class SchemaParser
                 Type\vec(Type\string()),
             )),
             'nullable' => Type\nullish(Type\bool()),
+            'const' => Type\optional(Type\nullable(Type\scalar())),
             'enum' => Type\nullish(Type\non_empty_vec(
                 Type\nullable(Type\scalar()),
             )),
             'properties' => Type\nullish(Type\instance_of(stdClass::class)),
             'required' => Type\nullish(Type\vec(Type\string())),
-            'items' => Type\nullish($schemaType),
+            'prefixItems' => $compositionType,
+            'items' => $hasPrefixItems
+                ? Type\optional($schemaType)
+                : Type\nullish($schemaType),
             'additionalProperties' => Type\nullish($schemaType),
             'minLength' => $lengthType,
             'maxLength' => $lengthType,
@@ -113,6 +141,19 @@ final class SchemaParser
         }
 
         $values = $parsed->data;
+        $isNonFinite =
+            array_key_exists('const', $values)
+            && Type\float()->matches($values['const'])
+            && !is_finite($values['const']);
+
+        if ($isNonFinite) {
+            return new Err([[
+                'code' => 'INVALID_SCHEMA',
+                'pointer' => JsonPointer::append($pointer, 'const'),
+                'reason' => 'expected a finite number',
+            ]]);
+        }
+
         $keys = Vec\keys($fields);
         $keywords = Vec\map($keys, static fn($it) => "{$it}");
         $type = $values['type'];
@@ -129,10 +170,18 @@ final class SchemaParser
         })();
 
         $rawProperties = $values['properties'];
-        $rawItems = $values['items'];
+        $rawPrefix = array_key_exists('prefixItems', $values)
+            ? $values['prefixItems']
+            : [];
+
+        $rawItems = array_key_exists('items', $values)
+            ? $values['items']
+            : null;
+
         $rawAdditional = $values['additionalProperties'];
         $rawRequired = $values['required'];
         $propertiesPointer = JsonPointer::append($pointer, 'properties');
+        $prefixPointer = JsonPointer::append($pointer, 'prefixItems');
         $itemsPointer = JsonPointer::append($pointer, 'items');
         $additionalPointer = JsonPointer::append(
             $pointer,
@@ -143,13 +192,27 @@ final class SchemaParser
             ? new Ok([])
             : $this->parseNamed($rawProperties, $propertiesPointer);
 
+        $prefixResults = Vec\map_with_key($rawPrefix, function (
+            $position,
+            $child,
+        ) use ($prefixPointer) {
+            $childPointer = JsonPointer::append($prefixPointer, "{$position}");
+            return $this->parseSchema($child, $childPointer);
+        });
+
+        $prefix = Diagnostics::collect($prefixResults);
         $items = $rawItems === null
             ? new Ok(null)
             : $this->parseSchema($rawItems, $itemsPointer);
 
-        $additional = $rawAdditional === null
-            ? new Ok(null)
-            : $this->parseSchema($rawAdditional, $additionalPointer);
+        $additional = match ($rawAdditional) {
+            null => new Ok(null),
+            true, false => new Ok(new BooleanSchema(
+                $additionalPointer,
+                $rawAdditional,
+            )),
+            default => $this->parseSchema($rawAdditional, $additionalPointer),
+        };
 
         $anyOf = array_key_exists('anyOf', $values)
             ? $this->parseComposition('anyOf', $values['anyOf'], $pointer)
@@ -166,12 +229,14 @@ final class SchemaParser
         $compositionResults = Vec\filter_nulls([$anyOf, $oneOf, $allOf]);
         $compositions = Diagnostics::collect($compositionResults);
         $childErrors = Diagnostics::errorsOf([$items, $additional]);
+        $prefixErrors = $prefix->ok ? [] : $prefix->error;
+        $itemErrors = Vec\concat($prefixErrors, $childErrors);
         if (!$compositions->ok) {
             $propertyErrors = $properties->ok ? [] : $properties->error;
             $compositionErrors = $compositions->error;
             $errors = [
                 ...$propertyErrors,
-                ...$childErrors,
+                ...$itemErrors,
                 ...$compositionErrors,
             ];
 
@@ -179,7 +244,12 @@ final class SchemaParser
         }
 
         if (!$properties->ok) {
-            $errors = [...$properties->error, ...$childErrors];
+            $errors = [...$properties->error, ...$itemErrors];
+            return new Err($errors);
+        }
+
+        if (!$prefix->ok) {
+            $errors = [...$prefix->error, ...$childErrors];
             return new Err($errors);
         }
 
@@ -188,14 +258,20 @@ final class SchemaParser
         }
 
         $propertyList = $properties->data;
+        $constant = array_key_exists('const', $values)
+            ? ['const' => $values['const']]
+            : [];
+
         $required = $rawRequired === null ? [] : Vec\unique($rawRequired);
         $schema = new SchemaNode($pointer, $keywords, [
             'ref' => $values['$ref'],
             'types' => $types,
             'nullable' => $values['nullable'] === true,
+            ...$constant,
             'enum' => $values['enum'],
             'properties' => $propertyList,
             'required' => $required,
+            'prefixItems' => $prefix->data,
             'items' => $items->data,
             'additionalProperties' => $additional->data,
             'minLength' => array_key_exists('minLength', $values)

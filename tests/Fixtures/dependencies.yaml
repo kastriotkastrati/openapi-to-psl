@@ -29,3 +29,6 @@ components:
       allOf:
         - {type: number}
         - {type: integer}
+    UnusedCycle:
+      type: array
+      items: {$ref: '#/components/schemas/UnusedCycle'}

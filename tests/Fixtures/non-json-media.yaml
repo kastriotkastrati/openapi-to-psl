@@ -1,0 +1,22 @@
+openapi: 3.1.0
+info: { title: Non-JSON Media, version: 1.0.0 }
+paths:
+  /widgets:
+    post:
+      operationId: writeWidget
+      requestBody:
+        content:
+          text/json: ignored
+          'text/example+json': ignored
+          application/xml: ignored
+          '*/*': ignored
+          'application/*': ignored
+          'application/*+json': ignored
+          'application/vnd.*+json': ignored
+      responses:
+        '200':
+          description: No JSON
+          content:
+            'application/+json': ignored
+            'application/widget/part+json': ignored
+            'application/json; charset=utf-8': ignored

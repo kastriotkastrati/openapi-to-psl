@@ -1,0 +1,47 @@
+openapi: 3.1.0
+info: {title: Tuples, version: 1.0.0}
+paths:
+  /tuples:
+    post:
+      operationId: tuples
+      parameters:
+        - in: query
+          name: tuple
+          schema: {$ref: '#/components/schemas/Constrained'}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Closed'}
+      responses:
+        '200':
+          description: Constrained tail
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Constrained'}
+        '201':
+          description: Open tail by default
+          content:
+            application/json:
+              schema: {type: array, prefixItems: [{type: integer}]}
+        '202':
+          description: Explicitly open tail
+          content:
+            application/json:
+              schema: {type: array, prefixItems: [{type: boolean}], items: true}
+components:
+  schemas:
+    Flag: {type: boolean}
+    Closed:
+      type: array
+      prefixItems:
+        - {type: string, format: token}
+        - {$ref: '#/components/schemas/Flag'}
+      items: false
+    Constrained:
+      type: [array, 'null']
+      minItems: 2
+      maxItems: 4
+      prefixItems:
+        - {type: string}
+        - {$ref: '#/components/schemas/Flag'}
+      items: {type: integer, minimum: 1, format: int32}

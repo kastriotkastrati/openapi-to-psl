@@ -6,6 +6,8 @@ use OpenApiToPsl\{Err, Ok};
 
 
 use OpenApiToPsl\Spec\{JsonPointer, SchemaNode};
+use PhpParser\Node\{Arg, Name, VariadicPlaceholder};
+use PhpParser\Node\Expr\New_;
 use Psl\Str;
 use Psl\Str\Byte;
 use Psl\Vec;
@@ -24,6 +26,7 @@ final class RefConverter
             static function ($keyword) use ($node) {
                 $isAllowed =
                     $keyword === '$ref'
+                    || $keyword === 'const'
                     || SchemaConverter::isAnnotation($keyword);
 
                 if ($isAllowed) {
@@ -62,7 +65,8 @@ final class RefConverter
         }
 
         $name = JsonPointer::unescape($segment);
-        if (!array_key_exists($name, $index)) {
+        $entries = $index['entries'];
+        if (!array_key_exists($name, $entries)) {
             return new Err([[
                 'code' => 'UNKNOWN_REF',
                 'pointer' => $refPointer,
@@ -71,15 +75,32 @@ final class RefConverter
             ]]);
         }
 
-        $entry = $index[$name];
-        $expression = PhpCode::selfCall($entry['method'], []);
-        return new Ok([
-            'fragment' => [
-                'expression' => $expression,
-                'doc' => $entry['alias'],
-                'warnings' => [],
-            ],
-            'consumed' => ['$ref'],
-        ]);
+        $entry = $entries[$name];
+        $call = PhpCode::selfCall($entry['method'], []);
+        $call->setAttribute(SelfCalls::DESCENDED, $index['descended']);
+        $deferredDocs = $index['deferredDocs'];
+        $deferredDoc = array_key_exists($name, $deferredDocs)
+            ? $deferredDocs[$name]
+            : null;
+
+        $fragment = (static function () use (
+            $index,
+            $deferredDoc,
+            $entry,
+            $call,
+        ) {
+            if (!$index['descended'] || $deferredDoc === null) {
+                return PhpCode::fragment($call, $entry['alias']);
+            }
+
+            $call->args = [new VariadicPlaceholder()];
+            $expression = new New_(new Name('OpenApiDeferredType'), [new Arg(
+                $call,
+            )]);
+
+            return PhpCode::fragment($expression, $deferredDoc);
+        })();
+
+        return new Ok(['fragment' => $fragment, 'consumed' => ['$ref']]);
     }
 }

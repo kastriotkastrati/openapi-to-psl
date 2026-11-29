@@ -14,6 +14,7 @@ use PhpParser\BuilderHelpers;
 use PhpParser\Node\Expr;
 use Psl\Iter;
 use Psl\Str\Byte;
+use Psl\Type;
 use Psl\Vec;
 
 type Entry = array{
@@ -22,7 +23,11 @@ type Entry = array{
     method: string,
     alias: string,
 };
-type SchemaIndex = array<string, Entry>;
+type SchemaIndex = array{
+    entries: array<string, Entry>,
+    descended: bool,
+    deferredDocs: array<string, string>,
+};
 type Fragment = array{
     expression: Expr,
     doc: string,
@@ -32,10 +37,10 @@ type Lowered = array{fragment: Fragment, consumed: List<string>};
 
 final class SchemaConverter
 {
-    private const List<string> UNSUPPORTED_KEYWORDS = [
-        'not',
-        'discriminator',
-        'prefixItems',
+    private const List<string> UNSUPPORTED_KEYWORDS = ['not', 'discriminator'];
+    private const List<string> DIRECTIONAL_ANNOTATIONS = [
+        'readOnly',
+        'writeOnly',
     ];
     private const List<string> ANNOTATIONS = [
         'title',
@@ -49,15 +54,20 @@ final class SchemaConverter
         '$comment',
     ];
 
+    public static function descend(
+        SchemaNode|BooleanSchema $schema,
+        SchemaIndex $index,
+    ): Result<Fragment, NonEmptyList<GenerationError>> {
+        return self::convert($schema, [...$index, 'descended' => true]);
+    }
+
     public static function convert(
         SchemaNode|BooleanSchema $schema,
         SchemaIndex $index,
     ): Result<Fragment, NonEmptyList<GenerationError>> {
         if ($schema instanceof BooleanSchema) {
-            return new Err([[
-                'code' => 'BOOLEAN_SCHEMA',
-                'pointer' => $schema->pointer,
-            ]]);
+            $fragment = $schema->value ? self::anyJson() : self::rejectAll();
+            return new Ok($fragment);
         }
 
         $unsupported = Vec\flat_map(
@@ -85,21 +95,37 @@ final class SchemaConverter
             return new Err($unsupported);
         }
 
-        $lowered = (static function () use ($schema, $index) {
+        $constant = self::lowerConst($schema);
+        $lowered = (static function () use ($schema, $index, $constant) {
             $ref = $schema->values['ref'];
             if ($ref !== null) {
                 return RefConverter::convert($schema, $ref, $index);
             }
 
             $enum = $schema->values['enum'];
-            if ($enum !== null) {
+            if ($enum !== null && $constant === null) {
                 return EnumConverter::convert($schema, $enum);
             }
 
-            $hasTypes = $schema->values['types'] !== [];
+            $hasType = Iter\contains($schema->keywords, 'type');
             $hasComposition = $schema->values['compositions'] !== [];
-            if (!$hasTypes && $hasComposition) {
+            if (!$hasType && ($hasComposition || $constant !== null)) {
                 return new Ok(null);
+            }
+
+            $isUnconstrained = Iter\all(
+                $schema->keywords,
+                static fn($keyword) => (
+                    self::isAnnotation($keyword)
+                    || Iter\contains(self::DIRECTIONAL_ANNOTATIONS, $keyword)
+                ),
+            );
+
+            if ($isUnconstrained) {
+                return new Ok([
+                    'fragment' => self::anyJson(),
+                    'consumed' => [],
+                ]);
             }
 
             return TypeConverter::convert($schema, $index);
@@ -121,14 +147,22 @@ final class SchemaConverter
         }
 
         $base = $lowered->data;
-        if ($base !== null) {
-            $base = self::applyLengthBounds($schema, $base);
-            $base = self::applyNumericConstraints($schema, $base);
-        }
+        $boundsDomain = $base === null ? $constant : $base;
+        $bounded = (static function () use ($schema, $boundsDomain) {
+            if ($boundsDomain === null) {
+                return null;
+            }
 
-        $branches = $base === null
-            ? $composed->data
-            : [...$composed->data, $base['fragment']];
+            $withLength = self::applyLengthBounds($schema, $boundsDomain);
+            return self::applyNumericConstraints($schema, $withLength);
+        })();
+
+        $extraConst = $base === null ? null : $constant;
+        $parts = Vec\filter_nulls([$extraConst, $bounded]);
+        $fragments = Vec\map($parts, static fn($it) => $it['fragment']);
+        $branches = $constant === null
+            ? [...$composed->data, ...$fragments]
+            : [...$fragments, ...$composed->data];
 
         if ($branches === []) {
             return new Err([[
@@ -138,7 +172,7 @@ final class SchemaConverter
         }
 
         $fragment = CompositionConverter::combine('allOf', $branches);
-        $baseKeywords = $base === null ? [] : $base['consumed'];
+        $baseKeywords = Vec\flat_map($parts, static fn($it) => $it['consumed']);
         $groupKeywords = Vec\map($groups, static fn($it) => $it['keyword']);
         $consumed = Vec\concat($baseKeywords, $groupKeywords);
         $warnings = Vec\flat_map(
@@ -165,13 +199,68 @@ final class SchemaConverter
         return new Ok([...$fragment, 'warnings' => $allWarnings]);
     }
 
+    private static function rejectAll(): Fragment {
+        $yes = PhpCode::typeCall('literal_scalar', [true]);
+        $no = PhpCode::typeCall('literal_scalar', [false]);
+        $expression = PhpCode::typeCall('intersection', [$yes, $no]);
+        return PhpCode::fragment($expression, 'never');
+    }
+
+    private static function anyJson(): Fragment {
+        $dictionary = PhpCode::typeCall('mixed_dict', []);
+        $scalar = PhpCode::typeCall('scalar', []);
+        $union = PhpCode::typeCall('union', [$dictionary, $scalar]);
+        $fragment = PhpCode::fragment(
+            $union,
+            'array<array-key, mixed>|bool|float|int|string',
+        );
+
+        return PhpCode::nullable($fragment);
+    }
+
+    private static function lowerConst(SchemaNode $schema): ?Lowered {
+        $values = $schema->values;
+        if (!array_key_exists('const', $values)) {
+            return null;
+        }
+
+        $value = $values['const'];
+        $enum = $values['enum'];
+        $consumed = $enum === null ? ['const'] : ['const', 'enum'];
+        $fragment = (static function () use ($value, $enum) {
+            $excludedByEnum = $enum !== null && !Iter\contains($enum, $value);
+            if ($excludedByEnum) {
+                return self::rejectAll();
+            }
+
+            if ($value === null) {
+                return PhpCode::fragment(PhpCode::typeCall('null', []), 'null');
+            }
+
+            $expression = PhpCode::typeCall('literal_scalar', [$value]);
+            $isUnsafeText =
+                Type\string()->matches($value)
+                && !PhpCode::isDocblockSafe($value);
+
+            $doc = $isUnsafeText ? 'string' : PhpCode::literalDoc($value);
+            return PhpCode::fragment($expression, $doc);
+        })();
+
+        return ['fragment' => $fragment, 'consumed' => $consumed];
+    }
+
     private static function applyLengthBounds(
         SchemaNode $schema,
         Lowered $base,
     ): Lowered {
         $values = $schema->values;
         $types = $values['types'];
-        $isString = Iter\contains($types, 'string');
+        $isUntypedString =
+            $types === []
+            && array_key_exists('const', $values)
+            && Type\string()->matches($values['const']);
+
+        $isString = $isUntypedString || Iter\contains($types, 'string');
         $isArray = Iter\contains($types, 'array');
         if (!$isString && !$isArray) {
             return $base;
@@ -213,9 +302,17 @@ final class SchemaConverter
         SchemaNode $schema,
         Lowered $base,
     ): Lowered {
-        $types = $schema->values['types'];
+        $values = $schema->values;
+        $types = $values['types'];
+        $isUntypedNumber =
+            $types === []
+            && array_key_exists('const', $values)
+            && Type\num()->matches($values['const']);
+
         $isNumeric =
-            Iter\contains($types, 'integer') || Iter\contains($types, 'number');
+            $isUntypedNumber
+            || Iter\contains($types, 'integer')
+            || Iter\contains($types, 'number');
 
         if (!$isNumeric) {
             return $base;

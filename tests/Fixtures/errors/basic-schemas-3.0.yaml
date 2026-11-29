@@ -1,0 +1,11 @@
+openapi: 3.0.3
+info: {title: OpenAPI 3.1 schema syntax in a 3.0 document, version: 1.0.0}
+paths: {}
+components:
+  schemas:
+    TrueSchema: true
+    BooleanItems: {type: array, items: false}
+    BooleanProperty: {type: object, properties: {key: false}}
+    BooleanBranch: {allOf: [{type: string}, true]}
+    ConstNumber: {type: integer, const: 42}
+    ConstNull: {const: null}

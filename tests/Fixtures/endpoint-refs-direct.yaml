@@ -1,0 +1,44 @@
+openapi: 3.1.0
+info: {title: Direct endpoint references, version: 1.0.0}
+paths:
+  /widgets/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/PathId'}
+      - {$ref: '#/components/parameters/QueryId'}
+    post:
+      operationId: updateWidget
+      parameters:
+        - {$ref: '#/components/parameters/OperationId'}
+      requestBody: {$ref: '#/components/requestBodies/Update'}
+      responses:
+        '201': {$ref: '#/components/responses/Created'}
+        '2XX': {$ref: '#/components/responses/OtherSuccess'}
+        '204': {$ref: '#/components/responses/Empty'}
+        default: {$ref: '#/components/responses/OtherResponse'}
+components:
+  parameters:
+    PathId: {name: id, in: path, required: true, schema: {type: integer}}
+    QueryId: {name: id, in: query, schema: {type: boolean}}
+    OperationId: {name: id, in: path, required: true, schema: {type: string}}
+  requestBodies:
+    Update:
+      content:
+        application/json:
+          schema: {type: string}
+  responses:
+    Created:
+      description: Created
+      content:
+        application/json:
+          schema: {type: integer}
+    OtherSuccess:
+      description: Other success
+      content:
+        application/json:
+          schema: {type: boolean}
+    Empty: {description: No content}
+    OtherResponse:
+      description: Other response
+      content:
+        application/json:
+          schema: {type: number}

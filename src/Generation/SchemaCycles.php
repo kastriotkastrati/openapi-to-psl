@@ -7,19 +7,25 @@ use Psl\Dict;
 use Psl\Iter;
 use Psl\Vec;
 
-type GraphNode = array{pointer: string, refs: List<string>};
+type SchemaReference = array{name: string, descended: bool};
+type GraphNode = array{pointer: string, refs: List<SchemaReference>};
 
 final class SchemaCycles
 {
     public static function errors(
         array<string, GraphNode> $graph,
     ): List<GenerationError> {
-        $reach = Dict\map($graph, static function ($node) use ($graph) {
-            $refs = $node['refs'];
-            $reachable = self::dependencies($graph, $refs);
-            return ['pointer' => $node['pointer'], 'reachable' => $reachable];
+        // Only these edges can return to a schema without consuming input.
+        $sameInstance = Dict\map($graph, static function ($node) {
+            $refs = Vec\filter(
+                $node['refs'],
+                static fn($it) => !$it['descended'],
+            );
+
+            return [...$node, 'refs' => $refs];
         });
 
+        $reach = self::reachability($sameInstance);
         $errors = Vec\map_with_key($reach, static function ($name, $node) use (
             $reach,
         ) {
@@ -49,6 +55,46 @@ final class SchemaCycles
         return Vec\filter_nulls($errors);
     }
 
+    public static function deferredReferences(
+        array<string, GraphNode> $graph,
+    ): array<string, NonEmptyList<string>> {
+        $reach = self::reachability($graph);
+        $deferred = Vec\map_with_key($graph, static function (
+            $source,
+            $node,
+        ) use ($reach) {
+            $targets = Vec\flat_map($node['refs'], static function ($ref) use (
+                $source,
+                $reach,
+            ) {
+                $target = $ref['name'];
+                if (!array_key_exists($target, $reach)) {
+                    return [];
+                }
+
+                $isRecursive =
+                    $ref['descended']
+                    && Iter\contains_key($reach[$target]['reachable'], $source);
+
+                return $isRecursive ? [$target] : [];
+            });
+
+            return $targets === [] ? null : [$source, $targets];
+        });
+
+        return Dict\from_entries(Vec\filter_nulls($deferred));
+    }
+
+    private static function reachability(
+        array<string, GraphNode> $graph,
+    ): array<string, array{pointer: string, reachable: array<string, true>}> {
+        return Dict\map($graph, static function ($node) use ($graph) {
+            $refs = Vec\map($node['refs'], static fn($it) => $it['name']);
+            $reachable = self::dependencies($graph, $refs);
+            return ['pointer' => $node['pointer'], 'reachable' => $reachable];
+        });
+    }
+
     public static function dependencies(
         array<string, GraphNode> $graph,
         List<string> $roots,
@@ -63,7 +109,9 @@ final class SchemaCycles
         array<string, true> $seen,
     ): array<string, true> {
         $candidates = Vec\flat_map($frontier, static fn($name) => (
-            array_key_exists($name, $graph) ? $graph[$name]['refs'] : []
+            array_key_exists($name, $graph)
+                ? Vec\map($graph[$name]['refs'], static fn($it) => $it['name'])
+                : []
         ));
 
         $unseen = Vec\filter(

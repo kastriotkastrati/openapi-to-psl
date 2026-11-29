@@ -28,6 +28,8 @@ namespace OpenApiToPsl\Spec;
 
 
 
+
+
 final readonly class SchemaNode
 {
     public function __construct(

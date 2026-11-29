@@ -23,6 +23,10 @@ final class EndpointParser
 {
     private const string PATHS_POINTER = '/paths';
     private const string JSON_MEDIA_TYPE = 'application/json';
+    private const string APPLICATION_PREFIX = 'application/';
+    private const string JSON_SUFFIX = '+json';
+    private const string MEDIA_TOKEN_ALPHANUMERIC = 'abcdefghijklmnopqrstuvwxyz0123456789';
+    private const string MEDIA_TOKEN_PUNCTUATION = "!#$%&'+-.^_`|~";
     private const List<string> HTTP_METHODS = [
         'get',
         'put',
@@ -34,7 +38,10 @@ final class EndpointParser
         'trace',
     ];
 
-    public function __construct(private readonly SchemaParser $schemas) {}
+    public function __construct(
+        private readonly SchemaParser $schemas,
+        private readonly EndpointReferenceResolver $references,
+    ) {}
 
     public function parse(
         stdClass $paths,
@@ -154,7 +161,11 @@ final class EndpointParser
 
         $name = Byte\capitalize($operationId);
         $prefix = "validate{$name}";
-        $parameterParser = new ParameterParser($this->schemas);
+        $parameterParser = new ParameterParser(
+            $this->schemas,
+            $this->references,
+        );
+
         $parameters = $parameterParser->parse([...$input, 'prefix' => $prefix]);
         $request = $this->parseRequest($operation, $operationPointer, $prefix);
         $responses = $this->parseResponses(
@@ -277,19 +288,14 @@ final class EndpointParser
             method: string,
         } $input,
     ): Result<List<EndpointValidator>, NonEmptyList<GenerationError>> {
-        $body = $input['body'];
         $pointer = $input['pointer'];
-        $fields = get_object_vars($body);
-        $hasReference = Iter\contains_key($fields, '$ref');
-        if ($hasReference) {
-            $refPointer = JsonPointer::append($pointer, '$ref');
-            return new Err([[
-                'code' => 'UNSUPPORTED_ENDPOINT',
-                'pointer' => $refPointer,
-                'reason' => 'request body and response references are not supported',
-            ]]);
+        $kind = $input['kind'] === 'request' ? 'requestBodies' : 'responses';
+        $resolved = $this->references->resolve($input['body'], $kind, $pointer);
+        if (!$resolved->ok) {
+            return $resolved;
         }
 
+        $body = $resolved->data;
         $content = self::objectField($body, 'content', $pointer);
         if (!$content->ok) {
             return $content;
@@ -308,26 +314,85 @@ final class EndpointParser
             );
         }
 
-        $media = self::objectField(
-            $contentMap,
-            self::JSON_MEDIA_TYPE,
-            $contentPointer,
-        );
+        $contentFields = get_object_vars($contentMap);
+        $entries = Dict\filter_keys($contentFields, static fn($key) => self::isJsonMediaType(Byte\lowercase(
+            "{$key}",
+        )));
 
-        if (!$media->ok) {
-            return $media;
+        $isSingleRepresentation = count($entries) === 1;
+        $legacyMethod = $input['method'];
+        $objectType = Type\instance_of(stdClass::class);
+        $parsed = Vec\map_with_key($entries, function ($key, $raw) use (
+            $contentPointer,
+            $isSingleRepresentation,
+            $legacyMethod,
+            $objectType,
+        ) {
+            $mediaPointer = JsonPointer::append($contentPointer, "{$key}");
+            $media = Result::from(static fn() => $objectType->assert($raw));
+            if (!$media->ok) {
+                return self::malformed($mediaPointer, $media->error);
+            }
+
+            $mediaType = Byte\lowercase("{$key}");
+            $isCanonical = $mediaType === self::JSON_MEDIA_TYPE;
+            $keepsLegacyName = $isSingleRepresentation || $isCanonical;
+            $method = $keepsLegacyName
+                ? $legacyMethod
+                : self::mediaMethod($legacyMethod, $mediaType);
+
+            return $this->parseMedia($media->data, $mediaPointer, $method);
+        });
+
+        return self::flatten($parsed);
+    }
+
+    private static function isJsonMediaType(string $mediaType): bool {
+        $isCanonical = $mediaType === self::JSON_MEDIA_TYPE;
+        if ($isCanonical) {
+            return true;
         }
 
-        $mediaObject = $media->data;
-        if ($mediaObject === null) {
-            return new Ok([]);
+        $isApplication = Byte\starts_with($mediaType, self::APPLICATION_PREFIX);
+        $hasJsonSuffix = Byte\ends_with($mediaType, self::JSON_SUFFIX);
+        if (!$isApplication || !$hasJsonSuffix) {
+            return false;
         }
 
-        $mediaPointer = JsonPointer::append(
-            $contentPointer,
-            self::JSON_MEDIA_TYPE,
+        $subtype = Byte\strip_prefix($mediaType, self::APPLICATION_PREFIX);
+        $stem = Byte\strip_suffix($subtype, self::JSON_SUFFIX);
+        $alphanumeric = self::MEDIA_TOKEN_ALPHANUMERIC;
+        $punctuation = self::MEDIA_TOKEN_PUNCTUATION;
+        $tokenBytes = "{$alphanumeric}{$punctuation}";
+        return $stem !== ''
+        && Iter\all(Byte\chunk($stem), static fn($byte) => Byte\contains(
+            $tokenBytes,
+            $byte,
+        ));
+    }
+
+    private static function mediaMethod(
+        string $legacyMethod,
+        string $mediaType,
+    ): string {
+        $punctuation = self::MEDIA_TOKEN_PUNCTUATION;
+        $separators = "/{$punctuation}";
+        $capitalized = Byte\capitalize_words($mediaType, $separators);
+        $replacements = Dict\from_keys(
+            Byte\chunk($separators),
+            static fn($_) => '',
         );
 
+        $variant = Byte\replace_every($capitalized, $replacements);
+        $prefix = Byte\strip_suffix($legacyMethod, 'Body');
+        return "{$prefix}{$variant}Body";
+    }
+
+    private function parseMedia(
+        stdClass $mediaObject,
+        string $mediaPointer,
+        string $method,
+    ): Result<List<EndpointValidator>, NonEmptyList<GenerationError>> {
         $schemaPointer = JsonPointer::append($mediaPointer, 'schema');
         $mediaFields = get_object_vars($mediaObject);
         $objectType = Type\instance_of(stdClass::class);
@@ -352,7 +417,7 @@ final class EndpointParser
         }
 
         return new Ok([[
-            'method' => $input['method'],
+            'method' => $method,
             'coerce' => false,
             'pointer' => $schemaPointer,
             'schema' => $schema->data,

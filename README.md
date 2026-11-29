@@ -2,7 +2,7 @@
 
 Generates plain PHP [PSL](https://github.com/azjezz/psl) validators for a subset of OpenAPI 3.0/3.1. Name each operation with `operationId`.
 
-Only `application/json` bodies get validators. An `UNCHECKED_KEYWORD` warning means a constraint such as `pattern` is not enforced.
+Only JSON bodies get validators (`application/json` and concrete `application/*+json` types). An `UNCHECKED_KEYWORD` warning means a constraint such as `pattern` is not enforced.
 
 ## Run
 
@@ -42,7 +42,7 @@ Generate `Endpoints.php`:
 bin/openapi-to-psl openapi.yaml Demo Endpoints.php
 ```
 
-Pass decoded values to the validators. The generated file needs `php-standard-library/type`, plus `php-standard-library/str` for string length and numeric constraints.
+Pass decoded values to the validators. Generated files need `php-standard-library/type`, plus `php-standard-library/str` for string length and numeric constraints or `php-standard-library/vec` for tuples.
 
 ```php
 <?php
@@ -58,7 +58,9 @@ Invalid data returns `null`, not an exception. A valid JSON `null` also returns 
 
 Typed strings support `minLength` and `maxLength`; typed arrays support `minItems` and `maxItems`. Typed integers and numbers support `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, and `multipleOf` in both OpenAPI versions. For `multipleOf`, floats use their shortest round-tripping decimal representation.
 
-`anyOf`, `oneOf`, and `allOf` work with supported schemas. `allOf` checks every branch at runtime; its PHPDoc uses the first branch’s type.
+Local `$ref`s can target schemas, parameters, request bodies, and responses. Recursive schemas must descend into a field or item; their validators limit input nesting to 128 levels.
+
+OpenAPI 3.1 supports boolean schemas, scalar `const`, and typed arrays with `prefixItems`. `anyOf`, `oneOf`, and `allOf` work with supported schemas. `allOf` checks every branch at runtime; its PHPDoc uses the first branch’s type.
 
 ## Development
 

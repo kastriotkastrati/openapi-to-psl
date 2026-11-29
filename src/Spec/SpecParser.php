@@ -147,7 +147,8 @@ final class SpecParser
         }
 
         $paths = array_key_exists('paths', $fields) ? $fields['paths'] : null;
-        $endpointParser = new EndpointParser($schemaParser);
+        $references = new EndpointReferenceResolver($components);
+        $endpointParser = new EndpointParser($schemaParser, $references);
         $validators = $paths === null
             ? new Ok([])
             : $endpointParser->parse($paths);

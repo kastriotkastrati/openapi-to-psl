@@ -68,6 +68,24 @@ final class EndpointHelpers
 
     /**
      * @template T
+     * @param non-empty-list<Type\TypeInterface<T>> $positions
+     * @param 'closed'|'repeat-last' $tailMode
+     * @return Type\TypeInterface<list<T>>
+     */
+    public static function tuple(
+        array $positions,
+        string $tailMode,
+    ): Type\TypeInterface {
+        $tail = match ($tailMode) {
+            'closed' => null,
+            'repeat-last' => \Psl\Iter\last($positions),
+        };
+
+        return new OpenApiTupleType($positions, $tail);
+    }
+
+    /**
+     * @template T
      * @param Type\TypeInterface<T> $first
      * @param Type\TypeInterface<T> $second
      * @param Type\TypeInterface<T> ...$rest

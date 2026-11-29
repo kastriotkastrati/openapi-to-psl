@@ -13,7 +13,3 @@ components:
       discriminator: {propertyName: kind}
       properties:
         kind: {type: string}
-    Tuple:
-      type: array
-      prefixItems: [{type: string}]
-      items: {type: integer}

@@ -1,0 +1,53 @@
+openapi: 3.1.0
+info: {title: Chained endpoint references, version: 1.0.0}
+paths:
+  /widgets/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/PathAlias'}
+      - {$ref: '#/components/parameters/QueryAlias'}
+    post:
+      operationId: updateWidget
+      parameters:
+        - {$ref: '#/components/parameters/OperationAlias'}
+      requestBody: {$ref: '#/components/requestBodies/UpdateAlias'}
+      responses:
+        '201': {$ref: '#/components/responses/CreatedAlias'}
+        '2XX': {$ref: '#/components/responses/SuccessAlias'}
+        '204': {$ref: '#/components/responses/EmptyAlias'}
+        default: {$ref: '#/components/responses/OtherAlias'}
+components:
+  parameters:
+    PathAlias: {$ref: '#%2Fcomponents%2Fparameters%2FPath%7E1Id'}
+    QueryAlias: {$ref: '#/components/parameters/Query+Id'}
+    OperationAlias: {$ref: '#/components/parameters/Operation~0~1Id'}
+    'Path/Id': {name: id, in: path, required: true, schema: {type: integer}}
+    'Query+Id': {name: id, in: query, schema: {type: boolean}}
+    'Operation~/Id': {name: id, in: path, required: true, schema: {type: string}}
+  requestBodies:
+    UpdateAlias: {$ref: '#/components/requestBodies/%C3%9C%20pdate'}
+    'Ü pdate': {$ref: '#/components/requestBodies/Update%2520'}
+    'Update%20':
+      content:
+        application/json:
+          schema: {type: string}
+  responses:
+    CreatedAlias: {$ref: '#/components/responses/~01'}
+    SuccessAlias: {$ref: '#/components/responses/success%2B'}
+    EmptyAlias: {$ref: '#/components/responses/42'}
+    OtherAlias: {$ref: '#/components/responses/Other'}
+    '~1':
+      description: Created
+      content:
+        application/json:
+          schema: {type: integer}
+    'success+':
+      description: Other success
+      content:
+        application/json:
+          schema: {type: boolean}
+    '42': {description: No content}
+    Other:
+      description: Other response
+      content:
+        application/json:
+          schema: {type: number}

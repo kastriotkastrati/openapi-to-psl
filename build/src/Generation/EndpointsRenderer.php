@@ -7,14 +7,23 @@ use OpenApiToPsl\{Err, Ok};
 
 use PhpParser\Comment\Doc;
 use PhpParser\Modifiers;
-use PhpParser\Node\{DeclareItem, Identifier, Name, Param, UnionType, UseItem};
-use PhpParser\Node\Expr\{Assign, Variable};
+use PhpParser\Node\{
+    Arg,
+    DeclareItem,
+    Identifier,
+    Name,
+    Param,
+    UnionType,
+    UseItem
+};
+use PhpParser\Node\Expr\{Assign, BooleanNot, ConstFetch, StaticCall, Variable};
 use PhpParser\Node\Scalar\Int_;
 use PhpParser\Node\Stmt\{
     Class_,
     ClassMethod,
     Declare_,
     Expression,
+    If_,
     Namespace_,
     Return_,
     Use_
@@ -25,6 +34,9 @@ use Psl\Iter;
 use Psl\Str;
 use Psl\Str\Byte;
 use Psl\Vec;
+
+
+
 
 final class EndpointsRenderer
 {
@@ -59,7 +71,30 @@ final class EndpointsRenderer
             );
 
             $nativeType = new UnionType($returnTypes);
-            $statements = [new Expression($assignment), new Return_($call)];
+            $guard = (static function () use ($endpoint, $value) {
+                if (!$endpoint['recursive']) {
+                    return [];
+                }
+
+                $accepted = new StaticCall(
+                    new Name('OpenApiDeferredType'),
+                    'hasFiniteInput',
+                    [new Arg($value)],
+                );
+
+                $null = new ConstFetch(new Name('null'));
+                return [new If_(
+                    new BooleanNot($accepted),
+                    ['stmts' => [new Return_($null)]],
+                )];
+            })();
+
+            $statements = [
+                ...$guard,
+                new Expression($assignment),
+                new Return_($call),
+            ];
+
             $method = new ClassMethod($endpoint['method'], [
                 'flags' => Modifiers::PUBLIC | Modifiers::STATIC,
                 'params' => [$input],

@@ -1,0 +1,115 @@
+openapi: 3.1.0
+info: {title: Basic schemas, version: 1.0.0}
+paths:
+  /basics:
+    post:
+      operationId: basics
+      requestBody:
+        content:
+          application/json: {schema: true}
+      responses:
+        '200':
+          description: Boolean schema through a reference
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/AnyValue'}}
+        '201':
+          description: No values
+          content:
+            application/json: {schema: false}
+        '202':
+          description: Empty schema
+          content:
+            application/json: {schema: {}}
+        '203':
+          description: Annotations without validation
+          content:
+            application/json: {schema: {title: Any, description: Any value, default: 1, examples: [1], readOnly: true, x-note: yes}}
+        '204':
+          description: Free-form object
+          content:
+            application/json: {schema: {type: object}}
+        '205':
+          description: Closed empty object
+          content:
+            application/json: {schema: {type: object, properties: {}, additionalProperties: false}}
+        '206':
+          description: No array elements permitted
+          content:
+            application/json: {schema: {type: array, items: false}}
+        '207':
+          description: A single matching composition branch
+          content:
+            application/json: {schema: {oneOf: [true, false, {type: integer}]}}
+        '208':
+          description: Scalar literals
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [text, count, decimal, enabled, empty, unconstrained]
+                properties:
+                  text: {const: "a'*/\\\n"}
+                  count: {const: 1}
+                  decimal: {const: 2.0}
+                  enabled: {const: false}
+                  empty: {const: null}
+                  unconstrained: {}
+        '209':
+          description: Siblings in conjunction with the literal
+          content:
+            application/json:
+              schema:
+                const: 2
+                type: integer
+                enum: [2, 3, different-type]
+                minimum: 2
+                allOf: [{type: integer, maximum: 3}]
+                anyOf: [false, {const: 2}]
+        '210':
+          description: Const is not a member of the enum
+          content:
+            application/json: {schema: {const: 2, enum: [3]}}
+        '211':
+          description: Const has the wrong type
+          content:
+            application/json: {schema: {const: 2, type: string}}
+        '212':
+          description: The untyped const violates a numeric bound
+          content:
+            application/json: {schema: {const: 2, maximum: 1}}
+        '213':
+          description: The typed const violates a length bound
+          content:
+            application/json: {schema: {const: aa, type: string, enum: [aa, a], maxLength: 1}}
+        '214':
+          description: The const violates a composition
+          content:
+            application/json: {schema: {const: 2, oneOf: [true, {const: 2}]}}
+        '215':
+          description: Null is not a member of the enum even with a nullable type
+          content:
+            application/json: {schema: {type: array, items: {const: null, type: [string, 'null'], enum: [a]}}}
+        '216':
+          description: A const next to a reference
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Label', const: a}}
+        '217':
+          description: Boolean items accept all decoded values
+          content:
+            application/json: {schema: {type: array, items: true}}
+        '218':
+          description: The untyped const violates a length bound
+          content:
+            application/json: {schema: {const: aa, maxLength: 1}}
+        '219':
+          description: The typed const violates a numeric bound
+          content:
+            application/json: {schema: {const: 2, type: integer, minimum: 3}}
+        '220':
+          description: Free-form object with a schema for its extra keys
+          content:
+            application/json: {schema: {type: object, additionalProperties: {const: null}}}
+components:
+  schemas:
+    AnyValue: true
+    Label: {type: string}

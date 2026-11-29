@@ -12,15 +12,21 @@ use PhpParser\ParserFactory;
 use Psl\Iter;
 use Psl\Vec;
 
-type RuntimeClass = 'OpenApiCompositionType'|'OpenApiLengthType'|'OpenApiNumericConstraintsType';
+type RuntimeClass = 'OpenApiCompositionType'
+    |'OpenApiDeferredType'
+    |'OpenApiLengthType'
+    |'OpenApiNumericConstraintsType'
+    |'OpenApiTupleType';
 
 /** Parses PHP templates so the generator can embed their code and PHPDoc. */
 final class PhpTemplateLoader
 {
     private const List<RuntimeClass> EMBEDDED = [
         'OpenApiCompositionType',
+        'OpenApiDeferredType',
         'OpenApiLengthType',
         'OpenApiNumericConstraintsType',
+        'OpenApiTupleType',
     ];
 
     public static function dependencies(

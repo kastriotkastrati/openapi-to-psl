@@ -29,7 +29,6 @@ final class ParameterParser
         'header' => 'RequestHeaders',
     ];
     private const List<string> UNSUPPORTED_FIELDS = [
-        '$ref',
         'content',
         'style',
         'explode',
@@ -37,7 +36,10 @@ final class ParameterParser
         'allowEmptyValue',
     ];
 
-    public function __construct(private readonly SchemaParser $schemas) {}
+    public function __construct(
+        private readonly SchemaParser $schemas,
+        private readonly EndpointReferenceResolver $references,
+    ) {}
 
     public function parse(array{
         path: string,
@@ -213,7 +215,12 @@ final class ParameterParser
         stdClass $raw,
         string $pointer,
     ): Result<ParsedParameter, NonEmptyList<GenerationError>> {
-        $fields = get_object_vars($raw);
+        $parameter = $this->references->resolve($raw, 'parameters', $pointer);
+        if (!$parameter->ok) {
+            return $parameter;
+        }
+
+        $fields = get_object_vars($parameter->data);
         $unsupported = Vec\flat_map(self::UNSUPPORTED_FIELDS, static function (
             $key,
         ) use ($fields, $pointer) {
@@ -332,6 +339,7 @@ final class ParameterParser
                 'enum' => null,
                 'properties' => $properties,
                 'required' => $required,
+                'prefixItems' => [],
                 'items' => null,
                 'additionalProperties' => null,
                 'minLength' => null,
