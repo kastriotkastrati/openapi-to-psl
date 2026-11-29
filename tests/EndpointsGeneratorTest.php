@@ -79,36 +79,39 @@ final class EndpointsGeneratorTest extends TestCase
         self::assertTrue($generated->ok);
         $output = $generated->data;
         self::assertSame(<<<'PHP'
-            <?php declare(strict_types=1);
+            <?php
 
+            declare (strict_types=1);
             namespace App\Api;
 
             use Psl\Type;
-
             /**
              * @psalm-type Tag = array{'name': string|null, 'counts'?: array<array-key, int>, ...}
              */
             final class Endpoints
             {
                 /** @return Tag|null */
-                public static function validateGetTagResponse200Body(
-                    mixed $value,
-                ): array|bool|float|int|string|null {
+                public static function validateGetTagResponse200Body(mixed $value): array|bool|float|int|string|null
+                {
                     $validator = self::componentTagSchema();
-
+                    return self::matchOrNull($validator, $value);
+                }
+                /** @return Type\TypeInterface<Tag> */
+                private static function componentTagSchema(): Type\TypeInterface
+                {
+                    return Type\shape(['name' => Type\nullable(Type\string()), 'counts' => Type\optional(Type\dict(Type\array_key(), Type\int()))], true);
+                }
+                /**
+                 * @template T
+                 * @param Type\TypeInterface<T> $validator
+                 * @return T|null
+                 */
+                private static function matchOrNull(Type\TypeInterface $validator, mixed $value): mixed
+                {
                     if (!$validator->matches($value)) {
                         return null;
                     }
-
                     return $value;
-                }
-
-                /** @return Type\TypeInterface<Tag> */
-                private static function componentTagSchema(): Type\TypeInterface {
-                    return Type\shape([
-                        'name' => Type\nullable(Type\string()),
-                        'counts' => Type\optional(Type\dict(Type\array_key(), Type\int())),
-                    ], true);
                 }
             }
 
@@ -124,8 +127,9 @@ final class EndpointsGeneratorTest extends TestCase
         self::assertTrue($generated->ok);
         $output = $generated->data;
         self::assertSame(<<<'PHP'
-            <?php declare(strict_types=1);
+            <?php
 
+            declare (strict_types=1);
             namespace App;
 
             final class Endpoints

@@ -3,19 +3,18 @@
 namespace OpenApiToPsl\Generation;
 
 use type OpenApiToPsl\Generation\Fragment;
+use PhpParser\BuilderFactory;
+use PhpParser\Node\{ArrayItem, Expr, Name};
 use Psl\Iter;
 use Psl\Str;
 use Psl\Str\Byte;
 use Psl\Type;
-use Psl\Vec;
 
 final class PhpCode
 {
-    private const string INDENT = '    ';
-
-    public static function fragment(string $code, string $doc): Fragment {
+    public static function fragment(Expr $expression, string $doc): Fragment {
         return [
-            'code' => $code,
+            'expression' => $expression,
             'doc' => $doc,
             'refs' => [],
             'warnings' => [],
@@ -24,32 +23,41 @@ final class PhpCode
     }
 
     public static function nullable(Fragment $fragment): Fragment {
-        $code = self::call('Type\nullable', $fragment['code']);
+        $expression = self::typeCall('nullable', [$fragment['expression']]);
         return [
             ...$fragment,
-            'code' => $code,
+            'expression' => $expression,
             'doc' => "{$fragment['doc']}|null",
         ];
     }
 
-    public static function call(string $function, string $argument): string {
-        return "{$function}({$argument})";
+    public static function typeCall(
+        string $function,
+        List<Expr|string|int|float|bool|null> $args,
+    ): Expr\FuncCall {
+        $factory = new BuilderFactory();
+        $name = new Name(['Type', $function]);
+        return $factory->funcCall($name, $args);
     }
 
-    public static function block(
-        string $open,
-        List<string> $items,
-        string $close,
-    ): string {
-        $lines = Vec\map($items, static fn($it) => self::indent("{$it},"));
-        $body = Str\join($lines, "\n");
-        return "{$open}\n{$body}\n{$close}";
+    public static function selfCall(
+        string $method,
+        List<Expr> $args,
+    ): Expr\StaticCall {
+        $factory = new BuilderFactory();
+        return $factory->staticCall('self', $method, $args);
     }
 
-    public static function indent(string $code): string {
-        $indent = self::INDENT;
-        $indented = Byte\replace($code, "\n", "\n{$indent}");
-        return "{$indent}{$indented}";
+    public static function shape(
+        List<ArrayItem> $items,
+        'open'|'closed' $kind,
+    ): Expr\FuncCall {
+        $fields = new Expr\Array_($items);
+        if ($kind === 'closed') {
+            return self::typeCall('shape', [$fields]);
+        }
+
+        return self::typeCall('shape', [$fields, true]);
     }
 
     public static function literalDoc(string|int|float|bool $value): string {

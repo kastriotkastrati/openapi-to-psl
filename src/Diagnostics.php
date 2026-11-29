@@ -8,7 +8,7 @@ use Psl\Vec;
 
 type GenerationError = array{
         code: 'INVALID_DOCUMENT'|'INVALID_SCHEMA'
-            |'INVALID_ENDPOINT'|'UNSUPPORTED_ENDPOINT',
+            |'INVALID_ENDPOINT'|'UNSUPPORTED_ENDPOINT'|'INVALID_TEMPLATE',
         pointer: string,
         reason: string,
     }
@@ -98,6 +98,8 @@ final class Diagnostics
             'INVALID_ENDPOINT'
                 => "the endpoint is malformed: {$error['reason']}",
             'UNSUPPORTED_ENDPOINT' => $error['reason'],
+            'INVALID_TEMPLATE'
+                => "could not load runtime template: {$error['reason']}",
             'UNSUPPORTED_VERSION'
                 => "OpenAPI `{$error['version']}` is not supported; use 3.0.x or 3.1.x",
             'SWAGGER_DOCUMENT'

@@ -26,7 +26,8 @@ final class TypeConverter
         }
 
         if ($types === ['null']) {
-            $fragment = PhpCode::fragment('Type\null()', 'null');
+            $expression = PhpCode::typeCall('null', []);
+            $fragment = PhpCode::fragment($expression, 'null');
             return new Ok([
                 'fragment' => $fragment,
                 'consumed' => ['type', 'nullable'],
@@ -96,12 +97,12 @@ final class TypeConverter
                 return (
                     $isNonEmpty
                         ? [
-                            'code' => 'Type\non_empty_string()',
+                            'function' => 'non_empty_string',
                             'doc' => 'non-empty-string',
                             'consumed' => $consumed,
                         ]
                         : [
-                            'code' => 'Type\string()',
+                            'function' => 'string',
                             'doc' => 'string',
                             'consumed' => $consumed,
                         ]
@@ -109,34 +110,35 @@ final class TypeConverter
             })(),
             'integer' => match ($node->values['minimum']) {
                 1 => [
-                    'code' => 'Type\positive_int()',
+                    'function' => 'positive_int',
                     'doc' => 'positive-int',
                     'consumed' => ['minimum'],
                 ],
                 0 => [
-                    'code' => 'Type\uint()',
+                    'function' => 'uint',
                     'doc' => 'non-negative-int',
                     'consumed' => ['minimum'],
                 ],
                 default => [
-                    'code' => 'Type\int()',
+                    'function' => 'int',
                     'doc' => 'int',
                     'consumed' => [],
                 ],
             },
             'number' => [
-                'code' => 'Type\num()',
+                'function' => 'num',
                 'doc' => 'int|float',
                 'consumed' => [],
             ],
             'boolean' => [
-                'code' => 'Type\bool()',
+                'function' => 'bool',
                 'doc' => 'bool',
                 'consumed' => [],
             ],
         };
 
-        $fragment = PhpCode::fragment($scalar['code'], $scalar['doc']);
+        $expression = PhpCode::typeCall($scalar['function'], []);
+        $fragment = PhpCode::fragment($expression, $scalar['doc']);
         return new Ok([
             'fragment' => $fragment,
             'consumed' => $scalar['consumed'],
@@ -161,10 +163,10 @@ final class TypeConverter
         }
 
         $child = $converted->data;
-        $code = PhpCode::call('Type\vec', $child['code']);
+        $expression = PhpCode::typeCall('vec', [$child['expression']]);
         $fragment = [
             ...$child,
-            'code' => $code,
+            'expression' => $expression,
             'doc' => "list<{$child['doc']}>",
         ];
 

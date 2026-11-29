@@ -72,9 +72,10 @@ final class RefConverter
         }
 
         $entry = $index[$name];
+        $expression = PhpCode::selfCall($entry['method'], []);
         return new Ok([
             'fragment' => [
-                'code' => "self::{$entry['method']}()",
+                'expression' => $expression,
                 'doc' => $entry['alias'],
                 'refs' => [$name],
                 'warnings' => [],

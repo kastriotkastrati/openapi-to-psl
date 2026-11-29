@@ -126,12 +126,16 @@ final class EndpointsGenerator
             static fn($it) => $it['fragment']['warnings'],
         );
 
-        $source = EndpointsRenderer::render(
+        $rendered = EndpointsRenderer::render(
             $namespace,
             $components,
             $endpoints,
         );
 
-        return new Ok(['source' => $source, 'warnings' => $warnings]);
+        if (!$rendered->ok) {
+            return $rendered;
+        }
+
+        return new Ok(['source' => $rendered->data, 'warnings' => $warnings]);
     }
 }

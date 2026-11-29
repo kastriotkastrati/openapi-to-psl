@@ -2,7 +2,24 @@
 
 namespace OpenApiToPsl\Generation;
 
+use OpenApiToPsl\{Err, Ok};
 
+
+use PhpParser\Comment\Doc;
+use PhpParser\Modifiers;
+use PhpParser\Node\{DeclareItem, Identifier, Name, Param, UnionType, UseItem};
+use PhpParser\Node\Expr\{Assign, Variable};
+use PhpParser\Node\Scalar\Int_;
+use PhpParser\Node\Stmt\{
+    Class_,
+    ClassMethod,
+    Declare_,
+    Expression,
+    Namespace_,
+    Return_,
+    Use_
+};
+use PhpParser\PrettyPrinter\Standard;
 use Psl\Iter;
 use Psl\Str;
 use Psl\Str\Byte;
@@ -14,79 +31,63 @@ final class EndpointsRenderer
         string $namespace,
         array $components,
         array $endpoints,
-    ): string {
-        $aliases = Vec\map($components, static function ($method) {
-            $alias = $method['entry']['alias'];
-            $type = $method['fragment']['doc'];
+    ): mixed {
+        $aliases = Vec\map($components, static function ($component) {
+            $alias = $component['entry']['alias'];
+            $type = $component['fragment']['doc'];
             return " * @psalm-type {$alias} = {$type}";
         });
 
-        $docblock = $aliases === [] ? [] : ['/**', ...$aliases, ' */'];
-        $public = Vec\map($endpoints, static function ($it) {
-            $method = $it['method'];
-            $fragment = $it['fragment'];
+        $public = Vec\map($endpoints, static function ($endpoint) {
+            $fragment = $endpoint['fragment'];
             $type = $fragment['doc'];
             $alreadyNullable =
                 $type === 'null' || Byte\ends_with($type, '|null');
 
             $returnType = $alreadyNullable ? $type : "{$type}|null";
-            $code = Byte\replace($fragment['code'], "\n", "\n        ");
-            $validation = $it['coerce']
-                ? ['        return self::coerceOrNull($validator, $value);']
-                : [
-                    '        if (!$validator->matches($value)) {',
-                    '            return null;',
-                    '        }',
-                    '',
-                    '        return $value;',
-                ];
+            $helper = $endpoint['coerce'] ? 'coerceOrNull' : 'matchOrNull';
+            $validator = new Variable('validator');
+            $value = new Variable('value');
+            $input = new Param($value, type: new Identifier('mixed'));
+            $assignment = new Assign($validator, $fragment['expression']);
+            $call = PhpCode::selfCall($helper, [$validator, $value]);
+            $types = ['array', 'bool', 'float', 'int', 'string', 'null'];
+            $returnTypes = Vec\map(
+                $types,
+                static fn($it) => new Identifier($it),
+            );
 
-            $lines = [
-                "    /** @return {$returnType} */",
-                "    public static function {$method}(",
-                '        mixed $value,',
-                '    ): array|bool|float|int|string|null {',
-                "        \$validator = {$code};",
-                '',
-                ...$validation,
-                '    }',
-            ];
+            $nativeType = new UnionType($returnTypes);
+            $statements = [new Expression($assignment), new Return_($call)];
+            $method = new ClassMethod($endpoint['method'], [
+                'flags' => Modifiers::PUBLIC | Modifiers::STATIC,
+                'params' => [$input],
+                'returnType' => $nativeType,
+                'stmts' => $statements,
+            ]);
 
-            return Str\join($lines, "\n");
+            $comment = new Doc("/** @return {$returnType} */");
+            $method->setDocComment($comment);
+            return $method;
         });
 
-        $private = Vec\map($components, static function ($it) {
-            $method = $it['entry']['method'];
-            $type = $it['entry']['alias'];
-            $code = Byte\replace($it['fragment']['code'], "\n", "\n        ");
-            $lines = [
-                "    /** @return Type\\TypeInterface<{$type}> */",
-                "    private static function {$method}(): Type\\TypeInterface {",
-                "        return {$code};",
-                '    }',
-            ];
+        $private = Vec\map($components, static function ($component) {
+            $entry = $component['entry'];
+            $fragment = $component['fragment'];
+            $interface = new Name(['Type', 'TypeInterface']);
+            $method = new ClassMethod($entry['method'], [
+                'flags' => Modifiers::PRIVATE | Modifiers::STATIC,
+                'returnType' => $interface,
+                'stmts' => [new Return_($fragment['expression'])],
+            ]);
 
-            return Str\join($lines, "\n");
+            $comment = new Doc(
+                "/** @return Type\\TypeInterface<{$entry['alias']}> */",
+            );
+
+            $method->setDocComment($comment);
+            return $method;
         });
-
-        $needsCoercion = Iter\any($endpoints, static fn($it) => $it['coerce']);
-        $coercion = <<<'PHP'
-                /**
-                 * @template T
-                 * @param Type\TypeInterface<T> $validator
-                 * @return T|null
-                 */
-                private static function coerceOrNull(
-                    Type\TypeInterface $validator,
-                    mixed $value,
-                ): mixed {
-                    try {
-                        return $validator->coerce($value);
-                    } catch (Type\Exception\CoercionException) {
-                        return null;
-                    }
-                }
-            PHP;
 
         $methods = Vec\concat($components, $endpoints);
         $helpers = Vec\flat_map(
@@ -94,31 +95,91 @@ final class EndpointsRenderer
             static fn($it) => $it['fragment']['helpers'],
         );
 
-        $uniqueHelpers = Vec\unique($helpers);
-        $composition = Vec\map($uniqueHelpers, CompositionSupport::method(...));
-        $typeDeclaration = $uniqueHelpers === []
-            ? []
-            : ['', CompositionSupport::typeDeclaration()];
+        $compositionHelpers = Vec\unique($helpers);
+        $validationHelpers = Vec\map($endpoints, static fn($it) => $it['coerce']
+            ? 'coerceOrNull'
+            : 'matchOrNull');
 
-        $support = $needsCoercion ? [$coercion] : [];
-        $bodies = Vec\concat($public, $private, $support, $composition);
-        $classBody = $bodies === [] ? [] : [Str\join($bodies, "\n\n")];
-        $imports = $bodies === [] ? [] : ['use Psl\Type;', ''];
-        $lines = [
-            '<?php declare(strict_types=1);',
-            '',
-            "namespace {$namespace};",
-            '',
+        $required = Vec\concat(
+            Vec\unique($validationHelpers),
+            $compositionHelpers,
+        );
+
+        $runtime = self::runtimeMethods($required);
+        if (!$runtime->ok) {
+            return $runtime;
+        }
+
+        $composition = $compositionHelpers === []
+            ? new Ok([])
+            : RuntimeTemplate::load('OpenApiCompositionType');
+
+        if (!$composition->ok) {
+            return $composition;
+        }
+
+        $runtimeClasses = $composition->data instanceof Class_
+            ? [$composition->data]
+            : [];
+
+        $bodies = Vec\concat($public, $private, $runtime->data);
+        $class = new Class_('Endpoints', [
+            'flags' => Modifiers::FINAL,
+            'stmts' => $bodies,
+        ]);
+
+        if ($aliases !== []) {
+            $docblock = Str\join(['/**', ...$aliases, ' */'], "\n");
+            $comment = new Doc($docblock);
+            $class->setDocComment($comment);
+        }
+
+        $type = new UseItem(new Name(['Psl', 'Type']));
+        $imports = $bodies === [] ? [] : [new Use_([$type])];
+        $name = new Name($namespace);
+        $scope = new Namespace_($name, [
             ...$imports,
-            ...$docblock,
-            'final class Endpoints',
-            '{',
-            ...$classBody,
-            '}',
-            ...$typeDeclaration,
-            '',
-        ];
+            $class,
+            ...$runtimeClasses,
+        ]);
 
-        return Str\join($lines, "\n");
+        $strict = new DeclareItem('strict_types', new Int_(1));
+        $declaration = new Declare_([$strict]);
+        $printer = new Standard();
+        $source = $printer->prettyPrintFile([$declaration, $scope]);
+        return new Ok("{$source}\n");
+    }
+
+    private static function runtimeMethods(
+        array $required,
+    ): mixed {
+        if ($required === []) {
+            return new Ok([]);
+        }
+
+        $loaded = RuntimeTemplate::load('EndpointHelpers');
+        if (!$loaded->ok) {
+            return $loaded;
+        }
+
+        $template = $loaded->data;
+        $methods = Vec\map($required, $template->getMethod(...));
+        $available = Vec\filter_nulls($methods);
+        $isComplete = Iter\count($available) === Iter\count($required);
+        if (!$isComplete) {
+            return new Err([[
+                'code' => 'INVALID_TEMPLATE',
+                'pointer' => '/templates/EndpointHelpers.php',
+                'reason' => 'one or more runtime methods are missing',
+            ]]);
+        }
+
+        $private = Vec\map($available, static function ($method) {
+            $copy = clone $method;
+            $copy->flags = Modifiers::PRIVATE | Modifiers::STATIC;
+            return $copy;
+        });
+
+        return new Ok($private);
     }
 }

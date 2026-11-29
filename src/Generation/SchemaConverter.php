@@ -6,6 +6,7 @@ use OpenApiToPsl\{Diagnostics, Err, Ok};
 use type OpenApiToPsl\Generation\CompositionHelper;
 use type OpenApiToPsl\{GenerationError, GenerationWarning, Result};
 use OpenApiToPsl\Spec\{BooleanSchema, JsonPointer, SchemaNode};
+use PhpParser\Node\Expr;
 use Psl\Iter;
 use Psl\Str\Byte;
 use Psl\Vec;
@@ -18,7 +19,7 @@ type Entry = array{
 };
 type SchemaIndex = array<string, Entry>;
 type Fragment = array{
-    code: string,
+    expression: Expr,
     doc: string,
     refs: List<string>,
     warnings: List<GenerationWarning>,

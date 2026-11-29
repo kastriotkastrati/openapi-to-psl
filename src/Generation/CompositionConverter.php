@@ -50,16 +50,14 @@ final class CompositionConverter
             return $first;
         }
 
-        $function = match ($keyword) {
-            'anyOf' => 'Type\union',
-            'oneOf' => 'self::oneOf',
-            'allOf' => 'self::allOf',
-        };
-
-        $codes = Vec\map($branches, static fn($it) => $it['code']);
+        $expressions = Vec\map($branches, static fn($it) => $it['expression']);
         $docs = Vec\map($branches, static fn($it) => $it['doc']);
         $uniqueDocs = Vec\unique($docs);
-        $code = PhpCode::block("{$function}(", $codes, ')');
+        $expression = match ($keyword) {
+            'anyOf' => PhpCode::typeCall('union', $expressions),
+            'oneOf', 'allOf' => PhpCode::selfCall($keyword, $expressions),
+        };
+
         $doc = $keyword === 'allOf'
             ? $first['doc']
             : Str\join($uniqueDocs, '|');
@@ -69,7 +67,7 @@ final class CompositionConverter
         $nested = Vec\flat_map($branches, static fn($it) => $it['helpers']);
         $helpers = $keyword === 'anyOf' ? $nested : [$keyword, ...$nested];
         return [
-            'code' => $code,
+            'expression' => $expression,
             'doc' => $doc,
             'refs' => $refs,
             'warnings' => $warnings,

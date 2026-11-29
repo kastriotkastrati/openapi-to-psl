@@ -6,6 +6,8 @@ use OpenApiToPsl\{Diagnostics, Err, Ok};
 use type OpenApiToPsl\Generation\{Lowered, SchemaIndex};
 use type OpenApiToPsl\{GenerationError, Result};
 use OpenApiToPsl\Spec\{BooleanSchema, JsonPointer, SchemaNode};
+use PhpParser\Node\ArrayItem;
+use PhpParser\Node\Scalar\String_;
 use Psl\Iter;
 use Psl\Str;
 use Psl\Vec;
@@ -80,9 +82,15 @@ final class ObjectConverter
             }
 
             $child = $converted->data;
+            $keyType = PhpCode::typeCall('array_key', []);
+            $expression = PhpCode::typeCall('dict', [
+                $keyType,
+                $child['expression'],
+            ]);
+
             $fragment = [
                 ...$child,
-                'code' => "Type\\dict(Type\\array_key(), {$child['code']})",
+                'expression' => $expression,
                 'doc' => "array<array-key, {$child['doc']}>",
             ];
 
@@ -93,16 +101,13 @@ final class ObjectConverter
         }
 
         $isClosed = $additional instanceof BooleanSchema && !$additional->value;
+        $shapeKind = $isClosed ? 'closed' : 'open';
         if (!$hasProperties) {
             $hasComposition = $node->values['compositions'] !== [];
             if ($hasComposition) {
-                $fragment = $isClosed
-                    ? PhpCode::fragment('Type\shape([])', 'array{}')
-                    : PhpCode::fragment(
-                        'Type\shape([], true)',
-                        'array<array-key, mixed>',
-                    );
-
+                $expression = PhpCode::shape([], $shapeKind);
+                $doc = $isClosed ? 'array{}' : 'array<array-key, mixed>';
+                $fragment = PhpCode::fragment($expression, $doc);
                 return new Ok([
                     'fragment' => $fragment,
                     'consumed' => self::CONSUMED,
@@ -126,16 +131,17 @@ final class ObjectConverter
 
             $name = $property['name'];
             $child = $result->data;
-            $key = var_export($name, return: true);
+            $key = new String_($name);
             $isRequired = Iter\contains($required, $name);
-            $code = $isRequired
-                ? $child['code']
-                : PhpCode::call('Type\optional', $child['code']);
+            $expression = $isRequired
+                ? $child['expression']
+                : PhpCode::typeCall('optional', [$child['expression']]);
 
+            $item = new ArrayItem($expression, $key);
             $marker = $isRequired ? '' : '?';
             $entry = [
                 ...$child,
-                'code' => "{$key} => {$code}",
+                'expression' => $item,
                 'doc' => "'{$name}'{$marker}: {$child['doc']}",
             ];
 
@@ -148,17 +154,16 @@ final class ObjectConverter
         }
 
         $entries = $collected->data;
-        $close = $isClosed ? '])' : '], true)';
         $rest = $isClosed ? '' : ', ...';
         $docEntries = Vec\map($entries, static fn($it) => $it['doc']);
         $doc = Str\join($docEntries, ', ');
-        $codeEntries = Vec\map($entries, static fn($it) => $it['code']);
-        $code = PhpCode::block('Type\shape([', $codeEntries, $close);
+        $items = Vec\map($entries, static fn($it) => $it['expression']);
+        $expression = PhpCode::shape($items, $shapeKind);
         $refs = Vec\flat_map($entries, static fn($it) => $it['refs']);
         $warnings = Vec\flat_map($entries, static fn($it) => $it['warnings']);
         $helpers = Vec\flat_map($entries, static fn($it) => $it['helpers']);
         $fragment = [
-            'code' => $code,
+            'expression' => $expression,
             'doc' => "array{{$doc}{$rest}}",
             'refs' => $refs,
             'warnings' => $warnings,

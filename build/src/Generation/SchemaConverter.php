@@ -6,6 +6,7 @@ use OpenApiToPsl\{Diagnostics, Err, Ok};
 
 
 use OpenApiToPsl\Spec\{BooleanSchema, JsonPointer, SchemaNode};
+use PhpParser\Node\Expr;
 use Psl\Iter;
 use Psl\Str\Byte;
 use Psl\Vec;

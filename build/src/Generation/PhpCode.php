@@ -3,19 +3,18 @@
 namespace OpenApiToPsl\Generation;
 
 
+use PhpParser\BuilderFactory;
+use PhpParser\Node\{ArrayItem, Expr, Name};
 use Psl\Iter;
 use Psl\Str;
 use Psl\Str\Byte;
 use Psl\Type;
-use Psl\Vec;
 
 final class PhpCode
 {
-    private const string INDENT = '    ';
-
-    public static function fragment(string $code, string $doc): mixed {
+    public static function fragment(Expr $expression, string $doc): mixed {
         return [
-            'code' => $code,
+            'expression' => $expression,
             'doc' => $doc,
             'refs' => [],
             'warnings' => [],
@@ -24,32 +23,41 @@ final class PhpCode
     }
 
     public static function nullable(mixed $fragment): mixed {
-        $code = self::call('Type\nullable', $fragment['code']);
+        $expression = self::typeCall('nullable', [$fragment['expression']]);
         return [
             ...$fragment,
-            'code' => $code,
+            'expression' => $expression,
             'doc' => "{$fragment['doc']}|null",
         ];
     }
 
-    public static function call(string $function, string $argument): string {
-        return "{$function}({$argument})";
+    public static function typeCall(
+        string $function,
+        array $args,
+    ): Expr\FuncCall {
+        $factory = new BuilderFactory();
+        $name = new Name(['Type', $function]);
+        return $factory->funcCall($name, $args);
     }
 
-    public static function block(
-        string $open,
+    public static function selfCall(
+        string $method,
+        array $args,
+    ): Expr\StaticCall {
+        $factory = new BuilderFactory();
+        return $factory->staticCall('self', $method, $args);
+    }
+
+    public static function shape(
         array $items,
-        string $close,
-    ): string {
-        $lines = Vec\map($items, static fn($it) => self::indent("{$it},"));
-        $body = Str\join($lines, "\n");
-        return "{$open}\n{$body}\n{$close}";
-    }
+        string $kind,
+    ): Expr\FuncCall {
+        $fields = new Expr\Array_($items);
+        if ($kind === 'closed') {
+            return self::typeCall('shape', [$fields]);
+        }
 
-    public static function indent(string $code): string {
-        $indent = self::INDENT;
-        $indented = Byte\replace($code, "\n", "\n{$indent}");
-        return "{$indent}{$indented}";
+        return self::typeCall('shape', [$fields, true]);
     }
 
     public static function literalDoc(string|int|float|bool $value): string {

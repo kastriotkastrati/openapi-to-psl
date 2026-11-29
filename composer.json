@@ -4,6 +4,7 @@
     "type": "library",
     "require": {
         "php": "^8.5",
+        "nikic/php-parser": "^5.10",
         "php-standard-library/dict": "^6.4",
         "php-standard-library/iter": "^6.4",
         "php-standard-library/str": "^6.4",

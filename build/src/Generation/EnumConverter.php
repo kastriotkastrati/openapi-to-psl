@@ -44,25 +44,25 @@ final class EnumConverter
         $nonNullValues = Vec\filter_nulls($enum);
         $literals = Vec\unique_scalar($nonNullValues);
         $consumed = ['enum', 'type', 'nullable'];
-        $isNullOnly = $literals === [];
-        if ($isNullOnly) {
-            $fragment = PhpCode::fragment('Type\null()', 'null');
+        if ($literals === []) {
+            $expression = PhpCode::typeCall('null', []);
+            $fragment = PhpCode::fragment($expression, 'null');
             return new Ok(['fragment' => $fragment, 'consumed' => $consumed]);
         }
 
-        $codes = Vec\map($literals, static function ($literal) {
-            $value = var_export($literal, return: true);
-            return PhpCode::call('Type\literal_scalar', $value);
-        });
+        $first = PhpCode::typeCall('literal_scalar', [$literals[0]]);
+        $rest = Vec\drop($literals, n: 1);
+        $alternatives = Vec\map($rest, static fn($it) => PhpCode::typeCall('literal_scalar', [
+            $it,
+        ]));
 
         $docLiterals = Vec\map($literals, PhpCode::literalDoc(...));
         $docs = Str\join($docLiterals, '|');
-        $hasOneLiteral = count($codes) === 1;
-        $code = $hasOneLiteral
-            ? Str\join($codes, '')
-            : PhpCode::block('Type\union(', $codes, ')');
+        $expression = $alternatives === []
+            ? $first
+            : PhpCode::typeCall('union', [$first, ...$alternatives]);
 
-        $fragment = PhpCode::fragment($code, $docs);
+        $fragment = PhpCode::fragment($expression, $docs);
         $isNullable =
             TypeConverter::isNullable($node) || Iter\contains($enum, null);
 
