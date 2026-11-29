@@ -2,6 +2,7 @@
     "name": "kastriotkastrati/openapi-to-psl",
     "description": "Generates plain PHP that validates data against an OpenAPI spec with PSL's Type module",
     "type": "library",
+    "license": "MIT",
     "require": {
         "php": "^8.5",
         "nikic/php-parser": "^5.10",

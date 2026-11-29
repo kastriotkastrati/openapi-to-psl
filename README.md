@@ -1,6 +1,8 @@
 # openapi-to-psl
 
-Generates plain PHP [PSL](https://github.com/azjezz/psl) validators for OpenAPI 3.0/3.1 endpoints. Name each operation with `operationId`.
+Generates plain PHP [PSL](https://github.com/azjezz/psl) validators for a subset of OpenAPI 3.0/3.1. Name each operation with `operationId`.
+
+Only `application/json` bodies get validators. An `UNCHECKED_KEYWORD` warning means a constraint such as `pattern` is not enforced.
 
 ## Run
 
