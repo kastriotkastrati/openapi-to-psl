@@ -13,13 +13,7 @@ use Psl\Type;
 final class PhpCode
 {
     public static function fragment(Expr $expression, string $doc): Fragment {
-        return [
-            'expression' => $expression,
-            'doc' => $doc,
-            'refs' => [],
-            'warnings' => [],
-            'helpers' => [],
-        ];
+        return ['expression' => $expression, 'doc' => $doc, 'warnings' => []];
     }
 
     public static function nullable(Fragment $fragment): Fragment {

@@ -159,15 +159,11 @@ final class ObjectConverter
         $doc = Str\join($docEntries, ', ');
         $items = Vec\map($entries, static fn($it) => $it['expression']);
         $expression = PhpCode::shape($items, $shapeKind);
-        $refs = Vec\flat_map($entries, static fn($it) => $it['refs']);
         $warnings = Vec\flat_map($entries, static fn($it) => $it['warnings']);
-        $helpers = Vec\flat_map($entries, static fn($it) => $it['helpers']);
         $fragment = [
             'expression' => $expression,
             'doc' => "array{{$doc}{$rest}}",
-            'refs' => $refs,
             'warnings' => $warnings,
-            'helpers' => $helpers,
         ];
 
         return new Ok(['fragment' => $fragment, 'consumed' => self::CONSUMED]);

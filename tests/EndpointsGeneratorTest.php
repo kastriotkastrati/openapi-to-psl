@@ -72,6 +72,37 @@ final class EndpointsGeneratorTest extends TestCase
         );
     }
 
+    public function test_emits_only_reachable_components_and_runtime_helpers(): void {
+        $generated = Fixture::generate('dependencies.yaml', 'App\Api');
+        $errors = Diagnostics::errorsOf([$generated]);
+        self::assertSame([], $errors);
+        self::assertTrue($generated->ok);
+        $source = $generated->data['source'];
+        $required = [
+            'componentEnvelopeSchema',
+            'componentV1TokenSchema',
+            'matchOrNull',
+            'oneOf',
+        ];
+
+        $unused = ['componentUnusedSchema', 'coerceOrNull', 'allOf'];
+        foreach ($required as $method) {
+            self::assertStringContainsString(
+                "private static function {$method}(",
+                $source,
+            );
+        }
+
+        foreach ($unused as $method) {
+            self::assertStringNotContainsString("function {$method}(", $source);
+        }
+
+        self::assertStringContainsString(
+            'class OpenApiCompositionType',
+            $source,
+        );
+    }
+
     public function test_generates_from_an_openapi_3_0_json_document(): void {
         $generated = Fixture::generate('minimal.json', 'App\Api');
         $errors = Diagnostics::errorsOf([$generated]);

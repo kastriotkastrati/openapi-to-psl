@@ -20,6 +20,7 @@ use PhpParser\Node\Stmt\{
     Use_
 };
 use PhpParser\PrettyPrinter\Standard;
+use Psl\Dict;
 use Psl\Iter;
 use Psl\Str;
 use Psl\Str\Byte;
@@ -89,30 +90,28 @@ final class EndpointsRenderer
             return $method;
         });
 
-        $methods = Vec\concat($components, $endpoints);
-        $helpers = Vec\flat_map(
-            $methods,
-            static fn($it) => $it['fragment']['helpers'],
+        $methods = Vec\concat($public, $private);
+        $methodNames = Vec\map($methods, static fn($it) => $it->name->toString());
+        $defined = Dict\from_keys($methodNames, static fn() => true);
+        $calls = SelfCalls::names($methods);
+        $external = Vec\filter(
+            $calls,
+            static fn($it) => !Iter\contains_key($defined, $it),
         );
 
-        $compositionHelpers = Vec\unique($helpers);
-        $validationHelpers = Vec\map($endpoints, static fn($it) => $it['coerce']
-            ? 'coerceOrNull'
-            : 'matchOrNull');
-
-        $required = Vec\concat(
-            Vec\unique($validationHelpers),
-            $compositionHelpers,
-        );
-
+        $required = Vec\unique_scalar($external);
         $runtime = self::runtimeMethods($required);
         if (!$runtime->ok) {
             return $runtime;
         }
 
-        $composition = $compositionHelpers === []
-            ? new Ok([])
-            : RuntimeTemplate::load('OpenApiCompositionType');
+        $hasComposition =
+            Iter\contains($required, 'oneOf')
+            || Iter\contains($required, 'allOf');
+
+        $composition = $hasComposition
+            ? RuntimeTemplate::load('OpenApiCompositionType')
+            : new Ok(null);
 
         if (!$composition->ok) {
             return $composition;
@@ -122,7 +121,7 @@ final class EndpointsRenderer
             ? [$composition->data]
             : [];
 
-        $bodies = Vec\concat($public, $private, $runtime->data);
+        $bodies = Vec\concat($methods, $runtime->data);
         $class = new Class_('Endpoints', [
             'flags' => Modifiers::FINAL,
             'stmts' => $bodies,

@@ -1,0 +1,31 @@
+openapi: 3.1.0
+info:
+  title: Validator dependencies
+  version: 1.0.0
+paths:
+  /envelope:
+    get:
+      operationId: getEnvelope
+      responses:
+        '200':
+          description: An envelope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Envelope'}
+components:
+  schemas:
+    Envelope:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            oneOf:
+              - {$ref: '#/components/schemas/v1.Token'}
+              - {type: string}
+    v1.Token:
+      type: integer
+    Unused:
+      allOf:
+        - {type: number}
+        - {type: integer}

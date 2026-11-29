@@ -5,6 +5,7 @@ namespace OpenApiToPsl\Generation;
 use OpenApiToPsl\{Ascii, Diagnostics, Err, Ok};
 use type OpenApiToPsl\{GenerationError, GenerationWarning, Result};
 use type OpenApiToPsl\Spec\ParsedSpec;
+use PhpParser\Node\Expr;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Str\Byte;
@@ -53,15 +54,26 @@ final class EndpointsGenerator
             $result->ok ? [$result->data] : []
         ));
 
-        $nodes = Vec\map($methods, static function ($method) {
+        $schemaNames = Dict\pull(
+            $entries,
+            static fn($it) => $it['name'],
+            static fn($it) => $it['method'],
+        );
+
+        $references = static function (Expr $expression) use (
+            $schemaNames,
+        ): List<string> {
+            $calls = SelfCalls::names($expression);
+            return Vec\flat_map($calls, static fn($it) => (
+                array_key_exists($it, $schemaNames) ? [$schemaNames[$it]] : []
+            ));
+        };
+
+        $nodes = Vec\map($methods, static function ($method) use ($references) {
             $entry = $method['entry'];
             $pointer = $entry['schema']->pointer;
-            $node = [
-                'pointer' => $pointer,
-                'refs' => $method['fragment']['refs'],
-            ];
-
-            return [$entry['name'], $node];
+            $refs = $references($method['fragment']['expression']);
+            return [$entry['name'], ['pointer' => $pointer, 'refs' => $refs]];
         });
 
         $graph = Dict\from_entries($nodes);
@@ -109,10 +121,9 @@ final class EndpointsGenerator
         }
 
         $endpoints = $endpointMethods->data;
-        $roots = Vec\flat_map(
-            $endpoints,
-            static fn($it) => $it['fragment']['refs'],
-        );
+        $roots = Vec\flat_map($endpoints, static fn($it) => $references(
+            $it['fragment']['expression'],
+        ));
 
         $used = SchemaCycles::dependencies($graph, $roots);
         $components = Vec\filter($methods, static fn($it) => Iter\contains_key(

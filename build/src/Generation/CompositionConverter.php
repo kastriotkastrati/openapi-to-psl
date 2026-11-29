@@ -9,8 +9,6 @@ use OpenApiToPsl\{Diagnostics, Err, Ok};
 use Psl\Str;
 use Psl\Vec;
 
-
-
 final class CompositionConverter
 {
     public static function convert(
@@ -62,16 +60,11 @@ final class CompositionConverter
             ? $first['doc']
             : Str\join($uniqueDocs, '|');
 
-        $refs = Vec\flat_map($branches, static fn($it) => $it['refs']);
         $warnings = Vec\flat_map($branches, static fn($it) => $it['warnings']);
-        $nested = Vec\flat_map($branches, static fn($it) => $it['helpers']);
-        $helpers = $keyword === 'anyOf' ? $nested : [$keyword, ...$nested];
         return [
             'expression' => $expression,
             'doc' => $doc,
-            'refs' => $refs,
             'warnings' => $warnings,
-            'helpers' => $helpers,
         ];
     }
 }

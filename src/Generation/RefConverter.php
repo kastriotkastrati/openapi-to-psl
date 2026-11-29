@@ -77,9 +77,7 @@ final class RefConverter
             'fragment' => [
                 'expression' => $expression,
                 'doc' => $entry['alias'],
-                'refs' => [$name],
                 'warnings' => [],
-                'helpers' => [],
             ],
             'consumed' => ['$ref'],
         ]);
