@@ -12,9 +12,11 @@ use PhpParser\ParserFactory;
 use Psl\Iter;
 use Psl\Vec;
 
-type RuntimeClass = 'OpenApiCompositionType'
+type RuntimeClass = 'OpenApiAdditionalPropertiesType'
+    |'OpenApiCompositionType'
     |'OpenApiDeferredType'
     |'OpenApiLengthType'
+    |'OpenApiNotType'
     |'OpenApiNumericConstraintsType'
     |'OpenApiTupleType';
 
@@ -22,9 +24,11 @@ type RuntimeClass = 'OpenApiCompositionType'
 final class PhpTemplateLoader
 {
     private const List<RuntimeClass> EMBEDDED = [
+        'OpenApiAdditionalPropertiesType',
         'OpenApiCompositionType',
         'OpenApiDeferredType',
         'OpenApiLengthType',
+        'OpenApiNotType',
         'OpenApiNumericConstraintsType',
         'OpenApiTupleType',
     ];

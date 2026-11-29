@@ -104,7 +104,11 @@ final class SpecParser
 
         $isOpenApi30 = Byte\starts_with($version, '3.0.');
         $dialect = $isOpenApi30 ? '3.0' : '3.1';
-        $schemaParser = new SchemaParser($dialect);
+        $schemaParser = new SchemaParser(
+            $dialect,
+            fromYaml: $format === 'yaml',
+        );
+
         $components = $fields['components'];
         $schemas = (static function () use (
             $components,

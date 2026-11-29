@@ -15,7 +15,10 @@ final class SchemaParser
 {
     public const bool ALLOW_UNKNOWN_FIELDS = true;
 
-    public function __construct(private readonly OpenApiDialect $dialect) {}
+    public function __construct(
+        private readonly OpenApiDialect $dialect,
+        private readonly bool $fromYaml = false,
+    ) {}
 
     public function parseNamed(
         stdClass $object,
@@ -114,6 +117,8 @@ final class SchemaParser
             'maxLength' => $lengthType,
             'minItems' => $lengthType,
             'maxItems' => $lengthType,
+            'not' => Type\optional($schemaType),
+            'pattern' => Type\nullish(Type\string()),
             'anyOf' => $compositionType,
             'oneOf' => $compositionType,
             'allOf' => $compositionType,
@@ -130,11 +135,11 @@ final class SchemaParser
             return new Err([$error]);
         }
 
-        $constraints = NumericConstraints::parse(
-            $fields,
-            $pointer,
-            $this->dialect,
-        );
+        $constraints = NumericConstraints::parse($fields, $pointer, [
+            'dialect' => $this->dialect,
+            'yamlInteger' =>
+                $this->fromYaml && $parsed->data['type'] === 'integer',
+        ]);
 
         if (!$constraints->ok) {
             return $constraints;
@@ -228,7 +233,14 @@ final class SchemaParser
 
         $compositionResults = Vec\filter_nulls([$anyOf, $oneOf, $allOf]);
         $compositions = Diagnostics::collect($compositionResults);
-        $childErrors = Diagnostics::errorsOf([$items, $additional]);
+        $negated = array_key_exists('not', $values)
+            ? $this->parseSchema($values['not'], JsonPointer::append(
+                $pointer,
+                'not',
+            ))
+            : new Ok(null);
+
+        $childErrors = Diagnostics::errorsOf([$items, $additional, $negated]);
         $prefixErrors = $prefix->ok ? [] : $prefix->error;
         $itemErrors = Vec\concat($prefixErrors, $childErrors);
         if (!$compositions->ok) {
@@ -288,6 +300,8 @@ final class SchemaParser
                 : null,
             'numericConstraints' => $constraints->data,
             'compositions' => $compositions->data,
+            'not' => $negated->data,
+            'pattern' => $values['pattern'],
         ]);
 
         return new Ok($schema);

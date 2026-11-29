@@ -1,8 +1,8 @@
 # openapi-to-psl
 
-Generates plain PHP [PSL](https://github.com/azjezz/psl) validators for a subset of OpenAPI 3.0/3.1. Name each operation with `operationId`.
+Generates plain PHP [PSL](https://github.com/azjezz/psl) validators for a subset of OpenAPI 3.0/3.1. Operation IDs such as `repos/get` become PHP method names such as `validateReposGetResponse200Body()`. If an operation ID is omitted, the name comes from the HTTP method and path.
 
-Only JSON bodies get validators (`application/json` and concrete `application/*+json` types). An `UNCHECKED_KEYWORD` warning means a constraint such as `pattern` is not enforced.
+Declared JSON body schemas get validators (`application/json` and concrete `application/*+json` types). An `UNCHECKED_KEYWORD` warning means a constraint such as `pattern` is not enforced.
 
 ## Install with Composer
 
@@ -50,7 +50,7 @@ Generate `Endpoints.php`:
 vendor/bin/openapi-to-psl openapi.yaml Demo Endpoints.php
 ```
 
-Pass decoded values to the validators. Generated files need `php-standard-library/type`, plus `php-standard-library/str` for string length and numeric constraints or `php-standard-library/vec` for tuples.
+Pass decoded values to the validators. Parameter validators take decoded parameter maps. The HTTP layer handles serialization metadata such as `style` and `explode`. Generated files need `php-standard-library/type`, plus `php-standard-library/str` for string length and numeric constraints or `php-standard-library/vec` for tuples.
 
 ```php
 <?php
@@ -67,6 +67,8 @@ Invalid data returns `null`, not an exception. A valid JSON `null` also returns 
 Typed strings support `minLength` and `maxLength`; typed arrays support `minItems` and `maxItems`. Typed integers and numbers support `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, and `multipleOf` in both OpenAPI versions. For `multipleOf`, floats use their shortest round-tripping decimal representation.
 
 Local `$ref`s can target schemas, parameters, request bodies, and responses. Recursive schemas must descend into a field or item; their validators limit input nesting to 128 levels.
+
+Object validators enforce a typed `additionalProperties` schema on extra fields. Composition supports `not`, including standalone negated patterns that PHP PCRE can evaluate. The generator reports unchecked keywords such as `discriminator` and ordinary `pattern`. Oversized decimal bounds on YAML integer schemas are applied over the native PHP integer range. This also accepts canonical quoted decimal bounds outside that range because the YAML parser exposes both forms as strings.
 
 OpenAPI 3.1 supports boolean schemas, scalar `const`, and typed arrays with `prefixItems`. `anyOf`, `oneOf`, and `allOf` work with supported schemas. `allOf` checks every branch at runtime; its PHPDoc uses the first branch’s type.
 

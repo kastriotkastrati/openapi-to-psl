@@ -6,7 +6,7 @@ use OpenApiToPsl\{Diagnostics, Err, Ok};
 use type OpenApiToPsl\Generation\{Lowered, SchemaIndex};
 use type OpenApiToPsl\{GenerationError, Result};
 use OpenApiToPsl\Spec\{BooleanSchema, JsonPointer, SchemaNode};
-use PhpParser\Node\ArrayItem;
+use PhpParser\Node\{ArrayItem, Expr, Name};
 use PhpParser\Node\Scalar\String_;
 use Psl\Iter;
 use Psl\Str;
@@ -24,29 +24,26 @@ final class ObjectConverter
         SchemaNode $node,
         SchemaIndex $index,
     ): Result<Lowered, NonEmptyList<GenerationError>> {
-        $properties = $node->values['properties'];
+        $declared = $node->values['properties'];
         $required = $node->values['required'];
         $additional = $node->values['additionalProperties'];
-        $propertyNames = Vec\map($properties, static fn($it) => $it['name']);
+        $propertyNames = Vec\map($declared, static fn($it) => $it['name']);
         $requiredPointer = JsonPointer::append($node->pointer, 'required');
-        $requiredChecks = Vec\map_with_key($required, static function (
-            $position,
-            $name,
-        ) use ($propertyNames, $requiredPointer) {
-            $isDefined = Iter\contains($propertyNames, $name);
-            if ($isDefined) {
-                return null;
-            }
+        $missing = Vec\filter(
+            $required,
+            static fn($name) => !Iter\contains($propertyNames, $name),
+        );
 
-            $pointer = JsonPointer::append($requiredPointer, "{$position}");
-            return [
-                'code' => 'UNDEFINED_REQUIRED_PROPERTY',
-                'pointer' => $pointer,
-                'property' => $name,
-            ];
-        });
+        $extra = $additional === null
+            ? new BooleanSchema($requiredPointer, true)
+            : $additional;
 
-        $undefined = Vec\filter_nulls($requiredChecks);
+        $requiredEntries = Vec\map($missing, static fn($name) => [
+            'name' => $name,
+            'schema' => $extra,
+        ]);
+
+        $properties = [...$declared, ...$requiredEntries];
         $unsafe = Vec\flat_map($properties, static function ($property) {
             $name = $property['name'];
             $isSafe = PhpCode::isDocblockSafe($name);
@@ -62,36 +59,32 @@ final class ObjectConverter
             ]];
         });
 
-        $structureErrors = Vec\concat($undefined, $unsafe);
-        if ($structureErrors !== []) {
-            return new Err($structureErrors);
+        if ($unsafe !== []) {
+            return new Err($unsafe);
         }
 
         $hasProperties = $properties !== [];
+        $additionalFragment = null;
         if ($additional instanceof SchemaNode) {
-            if ($hasProperties) {
-                return new Err([[
-                    'code' => 'PROPERTIES_WITH_ADDITIONAL_SCHEMA',
-                    'pointer' => $additional->pointer,
-                ]]);
-            }
-
             $converted = SchemaConverter::descend($additional, $index);
             if (!$converted->ok) {
                 return $converted;
             }
 
-            $child = $converted->data;
+            $additionalFragment = $converted->data;
+        }
+
+        if (!$hasProperties && $additionalFragment !== null) {
             $keyType = PhpCode::typeCall('array_key', []);
             $expression = PhpCode::typeCall('dict', [
                 $keyType,
-                $child['expression'],
+                $additionalFragment['expression'],
             ]);
 
             $fragment = [
-                ...$child,
+                ...$additionalFragment,
                 'expression' => $expression,
-                'doc' => "array<array-key, {$child['doc']}>",
+                'doc' => "array<array-key, {$additionalFragment['doc']}>",
             ];
 
             return new Ok([
@@ -157,6 +150,35 @@ final class ObjectConverter
             'doc' => "array{{$doc}{$rest}}",
             'warnings' => $warnings,
         ];
+
+        if ($additionalFragment !== null) {
+            $names = Vec\map(
+                $properties,
+                static fn($it) => new ArrayItem(
+                    new Expr\ConstFetch(new Name('true')),
+                    new String_($it['name']),
+                ),
+            );
+
+            $dictionary = PhpCode::typeCall('dict', [
+                PhpCode::typeCall('array_key', []),
+                $additionalFragment['expression'],
+            ]);
+
+            $factory = new \PhpParser\BuilderFactory();
+            $fragment = [
+                'expression' => $factory->new('OpenApiAdditionalPropertiesType', [
+                    $expression,
+                    new Expr\Array_($names),
+                    $dictionary,
+                ]),
+                'doc' => "array{{$doc}, ...<array-key, {$additionalFragment['doc']}>}",
+                'warnings' => [
+                    ...$warnings,
+                    ...$additionalFragment['warnings'],
+                ],
+            ];
+        }
 
         return new Ok(['fragment' => $fragment, 'consumed' => self::CONSUMED]);
     }

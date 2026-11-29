@@ -18,13 +18,17 @@ use Psl\Vec;
 
 
 
+
+
 /** Parses PHP templates so the generator can embed their code and PHPDoc. */
 final class PhpTemplateLoader
 {
     private const array EMBEDDED = [
+        'OpenApiAdditionalPropertiesType',
         'OpenApiCompositionType',
         'OpenApiDeferredType',
         'OpenApiLengthType',
+        'OpenApiNotType',
         'OpenApiNumericConstraintsType',
         'OpenApiTupleType',
     ];

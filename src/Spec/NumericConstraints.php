@@ -5,6 +5,7 @@ namespace OpenApiToPsl\Spec;
 use OpenApiToPsl\{Err, Ok};
 use type OpenApiToPsl\{GenerationError, Result};
 use type OpenApiToPsl\Spec\OpenApiDialect;
+use Psl\Str\Byte;
 use Psl\Type;
 
 type NumericKeyword = 'minimum'|'maximum'|'exclusiveMinimum'|'exclusiveMaximum'|'multipleOf';
@@ -23,7 +24,7 @@ final class NumericConstraints
     public static function parse(
         array<ArrayKey, mixed> $fields,
         string $pointer,
-        OpenApiDialect $dialect,
+        array{dialect: OpenApiDialect, yamlInteger: bool} $context,
     ): Result<NumericLimits, NonEmptyList<GenerationError>> {
         $numeric = Type\num();
         $boolean = Type\bool();
@@ -39,7 +40,7 @@ final class NumericConstraints
                 $keyword === 'exclusiveMinimum'
                 || $keyword === 'exclusiveMaximum';
 
-            if ($dialect === '3.0' && $isExclusive) {
+            if ($context['dialect'] === '3.0' && $isExclusive) {
                 $companion = $keyword === 'exclusiveMinimum'
                     ? 'minimum'
                     : 'maximum';
@@ -76,6 +77,18 @@ final class NumericConstraints
 
             $isDivisor = $keyword === 'multipleOf';
             if (
+                $context['yamlInteger']
+                && !$isDivisor
+                && Type\string()->matches($fields[$keyword])
+            ) {
+                $outsideDomain = self::outsideIntegerDomain($fields[$keyword]);
+                if ($outsideDomain !== null) {
+                    $limits[$keyword] = $outsideDomain;
+                    continue;
+                }
+            }
+
+            if (
                 !$numeric->matches($fields[$keyword])
                 || !is_finite($fields[$keyword])
                 || $isDivisor && $fields[$keyword] <= 0
@@ -97,5 +110,26 @@ final class NumericConstraints
         }
 
         return $errors === [] ? new Ok($limits) : new Err($errors);
+    }
+
+    private static function outsideIntegerDomain(string $decimal): ?float {
+        // Symfony YAML represents oversized integer scalars as decimal strings.
+        if (preg_match('/^-?[1-9][0-9]*$/D', $decimal) !== 1) {
+            return null;
+        }
+
+        $negative = Byte\starts_with($decimal, '-');
+        $digits = $negative ? Byte\strip_prefix($decimal, '-') : $decimal;
+        $positiveLimit = (string) PHP_INT_MAX;
+        $negativeLimit = Byte\strip_prefix((string) PHP_INT_MIN, '-');
+        $limit = $negative ? $negativeLimit : $positiveLimit;
+        $width = Byte\length($digits) <=> Byte\length($limit);
+        if ($width < 0 || $width === 0 && Byte\compare($digits, $limit) <= 0) {
+            return null;
+        }
+
+        // Every value accepted by the PHP integer validator lies between these sentinels.
+        $minimum = (float) PHP_INT_MIN;
+        return $negative ? $minimum * 2.0 : -$minimum;
     }
 }

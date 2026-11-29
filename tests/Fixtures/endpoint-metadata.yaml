@@ -1,0 +1,26 @@
+openapi: 3.0.3
+info: {title: Endpoint metadata, version: 1.0.0}
+paths:
+  /:
+    get:
+      operationId: meta/root
+      requestBody:
+        content:
+          application/json:
+            example: {note: Example only}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {type: string}
+  /account:
+    get:
+      parameters:
+        - name: expand
+          in: query
+          style: deepObject
+          explode: true
+          schema: {type: array, items: {type: string}}
+      responses:
+        '200': {description: OK}

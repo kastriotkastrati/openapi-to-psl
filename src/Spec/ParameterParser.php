@@ -28,13 +28,6 @@ final class ParameterParser
         'query' => 'QueryParameters',
         'header' => 'RequestHeaders',
     ];
-    private const List<string> UNSUPPORTED_FIELDS = [
-        'content',
-        'style',
-        'explode',
-        'allowReserved',
-        'allowEmptyValue',
-    ];
 
     public function __construct(
         private readonly SchemaParser $schemas,
@@ -221,22 +214,12 @@ final class ParameterParser
         }
 
         $fields = get_object_vars($parameter->data);
-        $unsupported = Vec\flat_map(self::UNSUPPORTED_FIELDS, static function (
-            $key,
-        ) use ($fields, $pointer) {
-            if (!Iter\contains_key($fields, $key)) {
-                return [];
-            }
-
-            return [[
+        if (array_key_exists('content', $fields)) {
+            return new Err([[
                 'code' => 'UNSUPPORTED_ENDPOINT',
-                'pointer' => JsonPointer::append($pointer, $key),
-                'reason' => "parameter field `{$key}` is not supported",
-            ]];
-        });
-
-        if ($unsupported !== []) {
-            return new Err($unsupported);
+                'pointer' => JsonPointer::append($pointer, 'content'),
+                'reason' => 'parameter field `content` is not supported',
+            ]]);
         }
 
         $schemaType = Type\union(
@@ -248,6 +231,10 @@ final class ParameterParser
             'name' => Type\non_empty_string(),
             'in' => Type\string(),
             'required' => Type\optional(Type\bool()),
+            'style' => Type\optional(Type\string()),
+            'explode' => Type\optional(Type\bool()),
+            'allowReserved' => Type\optional(Type\bool()),
+            'allowEmptyValue' => Type\optional(Type\bool()),
             'schema' => Type\optional($schemaType),
         ], SchemaParser::ALLOW_UNKNOWN_FIELDS);
 
@@ -348,6 +335,8 @@ final class ParameterParser
                 'maxItems' => null,
                 'numericConstraints' => [],
                 'compositions' => [],
+                'not' => null,
+                'pattern' => null,
             ],
         );
 

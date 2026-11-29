@@ -1,0 +1,32 @@
+openapi: 3.0.3
+info: {title: Composed constraints, version: 1.0.0}
+paths:
+  /config:
+    post:
+      operationId: setConfig
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, revision]
+              properties:
+                name:
+                  allOf:
+                    - type: string
+                    - maxLength: 8
+                    - not: {pattern: "\\s"}
+                limit:
+                  type: integer
+                  maximum: 18446744073709552000
+                impossible:
+                  type: integer
+                  maximum: -18446744073709552000
+                mode:
+                  type: string
+                  enum: ["it's fine", "*/"]
+              additionalProperties: {type: integer}
+              not:
+                required: [forbidden]
+      responses:
+        '204': {description: Saved}

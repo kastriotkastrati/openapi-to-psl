@@ -56,7 +56,12 @@ final class EnumConverter
             $it,
         ]));
 
-        $docLiterals = Vec\map($literals, PhpCode::literalDoc(...));
+        $docLiterals = Vec\unique(Vec\map($literals, static fn($value) => Type\string()->matches(
+            $value,
+        ) && !PhpCode::isDocblockSafe($value)
+                ? 'string'
+                : PhpCode::literalDoc($value)));
+
         $docs = Str\join($docLiterals, '|');
         $expression = $alternatives === []
             ? $first
@@ -78,13 +83,6 @@ final class EnumConverter
         $isNonFinite = Type\float()->matches($value) && !is_finite($value);
         if ($isNonFinite) {
             return ['code' => 'NON_FINITE_ENUM_VALUE', 'pointer' => $pointer];
-        }
-
-        $isUnsafe =
-            Type\string()->matches($value) && !PhpCode::isDocblockSafe($value);
-
-        if ($isUnsafe) {
-            return ['code' => 'UNSAFE_ENUM_VALUE', 'pointer' => $pointer];
         }
 
         $matchesType =

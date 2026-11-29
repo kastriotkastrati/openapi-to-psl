@@ -37,7 +37,6 @@ type Lowered = array{fragment: Fragment, consumed: List<string>};
 
 final class SchemaConverter
 {
-    private const List<string> UNSUPPORTED_KEYWORDS = ['not', 'discriminator'];
     private const List<string> DIRECTIONAL_ANNOTATIONS = [
         'readOnly',
         'writeOnly',
@@ -70,33 +69,22 @@ final class SchemaConverter
             return new Ok($fragment);
         }
 
-        $unsupported = Vec\flat_map(
-            $schema->keywords,
-            static function ($keyword) use ($schema) {
-                $isSupported = !Iter\contains(
-                    self::UNSUPPORTED_KEYWORDS,
-                    $keyword,
-                );
+        $negated = $schema->values['not'];
+        $negation = $negated === null
+            ? new Ok(null)
+            : self::lowerNot($negated, $index);
 
-                if ($isSupported) {
-                    return [];
-                }
-
-                $pointer = JsonPointer::append($schema->pointer, $keyword);
-                return [[
-                    'code' => 'UNSUPPORTED_KEYWORD',
-                    'pointer' => $pointer,
-                    'keyword' => $keyword,
-                ]];
-            },
-        );
-
-        if ($unsupported !== []) {
-            return new Err($unsupported);
+        if (!$negation->ok) {
+            return $negation;
         }
 
         $constant = self::lowerConst($schema);
-        $lowered = (static function () use ($schema, $index, $constant) {
+        $lowered = (static function () use (
+            $schema,
+            $index,
+            $constant,
+            $negated,
+        ) {
             $ref = $schema->values['ref'];
             if ($ref !== null) {
                 return RefConverter::convert($schema, $ref, $index);
@@ -109,7 +97,77 @@ final class SchemaConverter
 
             $hasType = Iter\contains($schema->keywords, 'type');
             $hasComposition = $schema->values['compositions'] !== [];
-            if (!$hasType && ($hasComposition || $constant !== null)) {
+            $hasObjectKeywords = Iter\any(
+                $schema->keywords,
+                static fn($keyword) => Iter\contains(
+                    ['properties', 'required', 'additionalProperties'],
+                    $keyword,
+                ),
+            );
+
+            if (!$hasType && $hasObjectKeywords) {
+                $object = ObjectConverter::convert($schema, $index);
+                if (!$object->ok) {
+                    return $object;
+                }
+
+                $shape = $object->data['fragment'];
+                $nonObject = PhpCode::typeCall('nullable', [PhpCode::typeCall('union', [
+                    PhpCode::typeCall('scalar', []),
+                    PhpCode::typeCall('mixed_vec', []),
+                ])]);
+
+                // Object keywords only apply to objects when no type is declared.
+                $fragment = [
+                    ...$shape,
+                    'expression' => PhpCode::typeCall('union', [
+                        $shape['expression'],
+                        $nonObject,
+                    ]),
+                    'doc' => self::anyJson()['doc'],
+                ];
+
+                return new Ok([
+                    'fragment' => $fragment,
+                    'consumed' => $object->data['consumed'],
+                ]);
+            }
+
+            if (
+                !$hasType
+                && $constant === null
+                && (
+                    $schema->values['minLength'] !== null
+                    || $schema->values['maxLength'] !== null
+                )
+            ) {
+                $bounded = PhpCode::selfCall('withLength', [
+                    PhpCode::typeCall('string', []),
+                    $schema->values['minLength'],
+                    $schema->values['maxLength'],
+                ]);
+
+                $nonStrings = Vec\map(
+                    ['mixed_dict', 'bool', 'num', 'null'],
+                    static fn($type) => PhpCode::typeCall($type, []),
+                );
+
+                $fragment = self::anyJson();
+                $fragment['expression'] = PhpCode::typeCall('union', [
+                    $bounded,
+                    ...$nonStrings,
+                ]);
+
+                return new Ok([
+                    'fragment' => $fragment,
+                    'consumed' => ['minLength', 'maxLength'],
+                ]);
+            }
+
+            if (
+                !$hasType
+                && ($hasComposition || $constant !== null || $negated !== null)
+            ) {
                 return new Ok(null);
             }
 
@@ -117,6 +175,7 @@ final class SchemaConverter
                 $schema->keywords,
                 static fn($keyword) => (
                     self::isAnnotation($keyword)
+                    || $keyword === 'nullable'
                     || Iter\contains(self::DIRECTIONAL_ANNOTATIONS, $keyword)
                 ),
             );
@@ -164,6 +223,10 @@ final class SchemaConverter
             ? [...$composed->data, ...$fragments]
             : [...$fragments, ...$composed->data];
 
+        if ($negation->data !== null) {
+            $branches[] = $negation->data;
+        }
+
         if ($branches === []) {
             return new Err([[
                 'code' => 'MISSING_TYPE',
@@ -174,7 +237,8 @@ final class SchemaConverter
         $fragment = CompositionConverter::combine('allOf', $branches);
         $baseKeywords = Vec\flat_map($parts, static fn($it) => $it['consumed']);
         $groupKeywords = Vec\map($groups, static fn($it) => $it['keyword']);
-        $consumed = Vec\concat($baseKeywords, $groupKeywords);
+        $notKeywords = $negated === null ? [] : ['not'];
+        $consumed = Vec\concat($baseKeywords, $groupKeywords, $notKeywords);
         $warnings = Vec\flat_map(
             $schema->keywords,
             static function ($keyword) use ($schema, $consumed) {
@@ -197,6 +261,76 @@ final class SchemaConverter
 
         $allWarnings = Vec\concat($warnings, $fragment['warnings']);
         return new Ok([...$fragment, 'warnings' => $allWarnings]);
+    }
+
+    private static function lowerNot(
+        SchemaNode|BooleanSchema $schema,
+        SchemaIndex $index,
+    ): Result<Fragment, NonEmptyList<GenerationError>> {
+        $pattern = $schema instanceof SchemaNode
+            ? $schema->values['pattern']
+            : null;
+
+        $onlyPattern =
+            $schema instanceof SchemaNode
+            && Iter\all(
+                $schema->keywords,
+                static fn($keyword) => $keyword === 'pattern'
+                || self::isAnnotation($keyword),
+            );
+
+        $factory = new \PhpParser\BuilderFactory();
+        $fragment = self::anyJson();
+        if ($pattern !== null && $onlyPattern) {
+            $delimiter = Iter\first(Vec\filter(
+                ['~', '#', '%', '!', '/'],
+                static fn($it) => !Byte\contains($pattern, $it),
+            ));
+
+            if ($delimiter !== null) {
+                $regex = "{$delimiter}{$pattern}{$delimiter}u";
+                // PCRE reports incompatible patterns with a warning and returns false.
+                set_error_handler(static fn() => true);
+                try {
+                    $valid = preg_match($regex, '') !== false;
+                } finally {
+                    restore_error_handler();
+                }
+
+                if ($valid) {
+                    $fragment['expression'] = $factory->new('OpenApiNotType', [
+                        $regex,
+                    ]);
+
+                    return new Ok($fragment);
+                }
+            }
+
+            return new Err([[
+                'code' => 'INVALID_SCHEMA',
+                'pointer' => JsonPointer::append($schema->pointer, 'pattern'),
+                'reason' => 'pattern cannot be evaluated by PHP PCRE',
+            ]]);
+        }
+
+        $child = self::convert($schema, $index);
+        if (!$child->ok) {
+            return $child;
+        }
+
+        if ($child->data['warnings'] !== []) {
+            return new Err([[
+                'code' => 'INVALID_SCHEMA',
+                'pointer' => $schema->pointer,
+                'reason' => 'negating this schema requires support for every constraint',
+            ]]);
+        }
+
+        $fragment['expression'] = $factory->new('OpenApiNotType', [
+            $child->data['expression'],
+        ]);
+
+        return new Ok($fragment);
     }
 
     private static function rejectAll(): Fragment {

@@ -112,19 +112,22 @@ final class EndpointParser
                 'operation' => $operation->data,
                 'pathPointer' => $pathPointer,
                 'operationPointer' => $pointer,
-            ]);
+            ], "{$method}");
         });
 
         return self::flatten($parsed);
     }
 
-    private function parseOperation(array
+    private function parseOperation(
+        array
 
 
 
 
 
- $input): mixed {
+ $input,
+        string $method,
+    ): mixed {
         $operation = $input['operation'];
         $operationPointer = $input['operationPointer'];
         $fields = get_object_vars($operation);
@@ -138,28 +141,37 @@ final class EndpointParser
         }
 
         $operationId = $identifier->data['operationId'];
-        $idPointer = JsonPointer::append($operationPointer, 'operationId');
         if ($operationId === null) {
-            return self::invalid(
-                $idPointer,
-                'an operation needs `operationId`',
-            );
-        }
-
-        $hasSafeId = Ascii::isIdentifier(
-            $operationId,
-            leadingExtra: '',
-            trailingExtra: '',
-        );
-
-        if (!$hasSafeId) {
-            return self::invalid(
-                $idPointer,
-                'use an ASCII letter followed by letters, digits or `_`',
-            );
+            $operationId = "{$method}/{$input['path']}";
         }
 
         $name = Byte\capitalize($operationId);
+        if (!Ascii::isIdentifier(
+            $operationId,
+            leadingExtra: '',
+            trailingExtra: '',
+        )) {
+            $words = preg_split(
+                '/[^a-zA-Z0-9_]+/',
+                $operationId,
+                flags: PREG_SPLIT_NO_EMPTY,
+            );
+
+            if ($words === false || $words === []) {
+                $idPointer = JsonPointer::append(
+                    $operationPointer,
+                    'operationId',
+                );
+
+                return self::invalid(
+                    $idPointer,
+                    'an operation ID needs an ASCII letter, digit or underscore',
+                );
+            }
+
+            $name = implode('', Vec\map($words, Byte\capitalize(...)));
+        }
+
         $prefix = "validate{$name}";
         $parameterParser = new ParameterParser(
             $this->schemas,
@@ -395,10 +407,14 @@ final class EndpointParser
     ): mixed {
         $schemaPointer = JsonPointer::append($mediaPointer, 'schema');
         $mediaFields = get_object_vars($mediaObject);
+        if (!array_key_exists('schema', $mediaFields)) {
+            return new Ok([]);
+        }
+
         $objectType = Type\instance_of(stdClass::class);
         $schemaType = Type\union($objectType, Type\bool());
         $mediaType = Type\shape([
-            'schema' => Type\nullish($schemaType),
+            'schema' => $schemaType,
         ], SchemaParser::ALLOW_UNKNOWN_FIELDS);
 
         $parsed = Result::from(static fn() => $mediaType->assert($mediaFields));
@@ -407,17 +423,13 @@ final class EndpointParser
         }
 
         $rawSchema = $parsed->data['schema'];
-        if ($rawSchema === null) {
-            return self::invalid($schemaPointer, 'a JSON body needs `schema`');
-        }
-
         $schema = $this->schemas->parseSchema($rawSchema, $schemaPointer);
         if (!$schema->ok) {
             return $schema;
         }
 
         return new Ok([[
-            'method' => $method,
+            'method' => "{$method}",
             'coerce' => false,
             'pointer' => $schemaPointer,
             'schema' => $schema->data,

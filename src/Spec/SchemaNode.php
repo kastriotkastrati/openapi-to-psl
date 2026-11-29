@@ -28,6 +28,8 @@ type SchemaValues = array{
     maxItems: ?NonNegativeInt,
     numericConstraints: NumericLimits,
     compositions: List<SchemaComposition>,
+    not: SchemaNode|BooleanSchema|null,
+    pattern: ?string,
 };
 
 final readonly class SchemaNode

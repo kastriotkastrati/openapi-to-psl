@@ -48,6 +48,27 @@ final class EndpointsGeneratorTest extends TestCase
         );
     }
 
+    public function test_names_real_world_operations_and_validates_decoded_parameters(): void {
+        $generated = Fixture::generate('endpoint-metadata.yaml', 'App');
+        self::assertSame([], Diagnostics::errorsOf([$generated]));
+        self::assertTrue($generated->ok);
+        $source = $generated->data['source'];
+        self::assertStringContainsString(
+            'function validateMetaRootResponse200Body(',
+            $source,
+        );
+
+        self::assertStringContainsString(
+            'function validateGetAccountQueryParameters(',
+            $source,
+        );
+
+        self::assertStringNotContainsString(
+            'function validateMetaRootRequestBody(',
+            $source,
+        );
+    }
+
     public function test_emits_only_reachable_components_and_runtime_helpers(): void {
         $generated = Fixture::generate('dependencies.yaml', 'App\Api');
         $errors = Diagnostics::errorsOf([$generated]);

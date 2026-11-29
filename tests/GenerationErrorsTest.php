@@ -82,18 +82,11 @@ final class GenerationErrorsTest extends TestCase
         yield 'malformed json representations are not replaced by valid siblings' =>
             [
                 'media-malformed.yaml',
-                [
-                    [
-                        'code' => 'INVALID_ENDPOINT',
-                        'pointer' => '/paths/~1widgets/post/requestBody/content/Application~1Vnd.Widget+JSON/schema',
-                        'reason' => 'a JSON body needs `schema`',
-                    ],
-                    [
-                        'code' => 'INVALID_ENDPOINT',
-                        'pointer' => '/paths/~1widgets/post/responses/200/content/application~1problem+json',
-                        'reason' => 'expected object, got null',
-                    ],
-                ],
+                [[
+                    'code' => 'INVALID_ENDPOINT',
+                    'pointer' => '/paths/~1widgets/post/responses/200/content/application~1problem+json',
+                    'reason' => 'expected object, got null',
+                ]],
             ];
     }
 
@@ -231,22 +224,6 @@ final class GenerationErrorsTest extends TestCase
 
     public static function schemaErrors(): iterable<string, array{string, List<GenerationError>}> {
         $schemas = '/components/schemas';
-        yield 'not and discriminators' => [
-            'unsupported-keywords.yaml',
-            [
-                [
-                    'code' => 'UNSUPPORTED_KEYWORD',
-                    'pointer' => "{$schemas}/Not/not",
-                    'keyword' => 'not',
-                ],
-                [
-                    'code' => 'UNSUPPORTED_KEYWORD',
-                    'pointer' => "{$schemas}/Discriminated/discriminator",
-                    'keyword' => 'discriminator',
-                ],
-            ],
-        ];
-
         yield 'prefixItems is unavailable in OpenAPI 3.0' => [
             'tuples-3.0.yaml',
             [[
@@ -449,15 +426,6 @@ final class GenerationErrorsTest extends TestCase
                     'type' => 'file',
                 ],
                 ['code' => 'MISSING_ITEMS', 'pointer' => "{$schemas}/NoItems"],
-                [
-                    'code' => 'PROPERTIES_WITH_ADDITIONAL_SCHEMA',
-                    'pointer' => "{$schemas}/PropertiesAndMap/additionalProperties",
-                ],
-                [
-                    'code' => 'UNDEFINED_REQUIRED_PROPERTY',
-                    'pointer' => "{$schemas}/UndefinedRequired/required/1",
-                    'property' => 'b',
-                ],
             ],
         ];
     }
@@ -470,22 +438,6 @@ final class GenerationErrorsTest extends TestCase
                 [
                     'code' => 'NON_FINITE_ENUM_VALUE',
                     'pointer' => "{$schemas}/NotFinite/enum/1",
-                ],
-                [
-                    'code' => 'UNSAFE_ENUM_VALUE',
-                    'pointer' => "{$schemas}/Unsafe/enum/1",
-                ],
-                [
-                    'code' => 'UNSAFE_ENUM_VALUE',
-                    'pointer' => "{$schemas}/Unsafe/enum/2",
-                ],
-                [
-                    'code' => 'UNSAFE_ENUM_VALUE',
-                    'pointer' => "{$schemas}/Unsafe/enum/3",
-                ],
-                [
-                    'code' => 'UNSAFE_ENUM_VALUE',
-                    'pointer' => "{$schemas}/Unsafe/enum/4",
                 ],
                 [
                     'code' => 'ENUM_TYPE_MISMATCH',
