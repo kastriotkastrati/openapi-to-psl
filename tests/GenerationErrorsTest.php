@@ -140,24 +140,9 @@ final class GenerationErrorsTest extends TestCase
 
     public static function schemaErrors(): iterable<string, array{string, List<GenerationError>}> {
         $schemas = '/components/schemas';
-        yield 'composition, discriminators and tuples' => [
+        yield 'not, discriminators and tuples' => [
             'unsupported-keywords.yaml',
             [
-                [
-                    'code' => 'UNSUPPORTED_KEYWORD',
-                    'pointer' => "{$schemas}/OneOf/oneOf",
-                    'keyword' => 'oneOf',
-                ],
-                [
-                    'code' => 'UNSUPPORTED_KEYWORD',
-                    'pointer' => "{$schemas}/AnyOf/anyOf",
-                    'keyword' => 'anyOf',
-                ],
-                [
-                    'code' => 'UNSUPPORTED_KEYWORD',
-                    'pointer' => "{$schemas}/AllOf/allOf",
-                    'keyword' => 'allOf',
-                ],
                 [
                     'code' => 'UNSUPPORTED_KEYWORD',
                     'pointer' => "{$schemas}/Not/not",
@@ -172,6 +157,32 @@ final class GenerationErrorsTest extends TestCase
                     'code' => 'UNSUPPORTED_KEYWORD',
                     'pointer' => "{$schemas}/Tuple/prefixItems",
                     'keyword' => 'prefixItems',
+                ],
+            ],
+        ];
+
+        yield 'compositions must contain at least one valid schema' => [
+            'composition.yaml',
+            [
+                [
+                    'code' => 'INVALID_SCHEMA',
+                    'pointer' => "{$schemas}/EmptyAlternatives/oneOf",
+                    'reason' => 'expected non-empty-vec<object|bool>, got array',
+                ],
+                [
+                    'code' => 'INVALID_SCHEMA',
+                    'pointer' => "{$schemas}/WrongContainer/anyOf",
+                    'reason' => 'expected non-empty-vec<object|bool>, got object',
+                ],
+                [
+                    'code' => 'INVALID_SCHEMA',
+                    'pointer' => "{$schemas}/InvalidBranch/allOf/1",
+                    'reason' => 'expected object|bool, got int',
+                ],
+                [
+                    'code' => 'INVALID_SCHEMA',
+                    'pointer' => "{$schemas}/NullAlternatives/anyOf",
+                    'reason' => 'expected non-empty-vec<object|bool>, got null',
                 ],
             ],
         ];
@@ -253,11 +264,6 @@ final class GenerationErrorsTest extends TestCase
                     'code' => 'UNSUPPORTED_TYPE',
                     'pointer' => "{$schemas}/TwoTypes/type",
                     'type' => 'string, integer',
-                ],
-                [
-                    'code' => 'UNSUPPORTED_TYPE',
-                    'pointer' => "{$schemas}/OnlyNull/type",
-                    'type' => 'null',
                 ],
                 [
                     'code' => 'UNSUPPORTED_TYPE',

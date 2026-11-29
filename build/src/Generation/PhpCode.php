@@ -14,7 +14,13 @@ final class PhpCode
     private const string INDENT = '    ';
 
     public static function fragment(string $code, string $doc): mixed {
-        return ['code' => $code, 'doc' => $doc, 'refs' => [], 'warnings' => []];
+        return [
+            'code' => $code,
+            'doc' => $doc,
+            'refs' => [],
+            'warnings' => [],
+            'helpers' => [],
+        ];
     }
 
     public static function nullable(mixed $fragment): mixed {

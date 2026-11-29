@@ -54,6 +54,8 @@ $created = Demo\Endpoints::validateCreatePetResponse201Body(['id' => 1]);
 
 Invalid data returns `null`, not an exception. A valid JSON `null` also returns `null` if the schema allows it.
 
+`anyOf`, `oneOf`, and `allOf` work with supported schemas. `allOf` checks every branch at runtime; its PHPDoc uses the first branch’s type.
+
 ## Development
 
 `./scripts/build` regenerates `build/` using `typedhp`.

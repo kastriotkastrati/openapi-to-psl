@@ -88,8 +88,20 @@ final class EndpointsRenderer
                 }
             PHP;
 
+        $methods = Vec\concat($components, $endpoints);
+        $helpers = Vec\flat_map(
+            $methods,
+            static fn($it) => $it['fragment']['helpers'],
+        );
+
+        $uniqueHelpers = Vec\unique($helpers);
+        $composition = Vec\map($uniqueHelpers, CompositionSupport::method(...));
+        $typeDeclaration = $uniqueHelpers === []
+            ? []
+            : ['', CompositionSupport::typeDeclaration()];
+
         $support = $needsCoercion ? [$coercion] : [];
-        $bodies = Vec\concat($public, $private, $support);
+        $bodies = Vec\concat($public, $private, $support, $composition);
         $classBody = $bodies === [] ? [] : [Str\join($bodies, "\n\n")];
         $imports = $bodies === [] ? [] : ['use Psl\Type;', ''];
         $lines = [
@@ -103,6 +115,7 @@ final class EndpointsRenderer
             '{',
             ...$classBody,
             '}',
+            ...$typeDeclaration,
             '',
         ];
 

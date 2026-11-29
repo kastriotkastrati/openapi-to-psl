@@ -224,6 +224,67 @@ final class GeneratedEndpointsTest extends TestCase
         ]));
     }
 
+    public function test_any_of_allows_a_value_matching_two_branches(): void {
+        self::assertSame(1, Endpoints::validateComposeSchemaResponse200Body(1));
+        self::assertSame(
+            1.5,
+            Endpoints::validateComposeSchemaResponse200Body(1.5),
+        );
+
+        self::assertNull(Endpoints::validateComposeSchemaResponse200Body('1'));
+    }
+
+    public function test_one_of_requires_exactly_one_branch_to_match(): void {
+        self::assertNull(Endpoints::validateComposeSchemaRequestBody(1));
+        self::assertSame(1.5, Endpoints::validateComposeSchemaRequestBody(1.5));
+        self::assertSame(
+            'Rex',
+            Endpoints::validateComposeSchemaRequestBody('Rex'),
+        );
+
+        self::assertNull(Endpoints::validateComposeSchemaRequestBody([]));
+    }
+
+    public function test_all_of_checks_refs_and_nested_branch_constraints(): void {
+        $body = ['name' => 'Rex', 'id' => 7, 'selection' => 'a'];
+        self::assertSame(
+            $body,
+            Endpoints::validateComposeSchemaResponse201Body($body),
+        );
+
+        self::assertNull(Endpoints::validateComposeSchemaResponse201Body([
+            'name' => 'Rex',
+            'selection' => 'a',
+        ]));
+
+        self::assertNull(Endpoints::validateComposeSchemaResponse201Body([
+            'id' => 7,
+            'selection' => 'a',
+        ]));
+
+        self::assertNull(Endpoints::validateComposeSchemaResponse201Body([
+            ...$body,
+            'selection' => false,
+        ]));
+    }
+
+    public function test_all_of_cannot_add_fields_to_a_closed_branch(): void {
+        self::assertNull(Endpoints::validateComposeSchemaResponse202Body([
+            'id' => 7,
+            'name' => 'Rex',
+        ]));
+
+        self::assertNull(Endpoints::validateComposeSchemaResponse202Body([
+            'id' => 7,
+        ]));
+    }
+
+    public function test_parent_type_also_applies_to_composition(): void {
+        self::assertSame(1, Endpoints::validateComposeSchemaResponse203Body(1));
+        self::assertNull(Endpoints::validateComposeSchemaResponse203Body(1.5));
+        self::assertNull(Endpoints::validateComposeSchemaResponse203Body('1'));
+    }
+
     public function test_unchecked_constraints_are_not_enforced(): void {
         $body = ['code' => 'x', 'count' => 3, 'ratio' => -1];
         self::assertSame(

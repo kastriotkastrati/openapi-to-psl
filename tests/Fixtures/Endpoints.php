@@ -5,6 +5,7 @@ namespace OpenApiToPsl\Tests\Fixtures;
 use Psl\Type;
 
 /**
+ * @psalm-type NamePart = array{'name': non-empty-string, ...}
  * @psalm-type Pet = array{'id': positive-int, 'name': non-empty-string, 'tag'?: string, 'status': PetStatus, 'weight'?: int|float, 'vaccinated'?: bool, 'nickname'?: string|null, 'birthYear'?: int|null, ...}
  * @psalm-type PetStatus = 'available'|'pending'|'sold'
  * @psalm-type Owner = array{'pets': list<Pet>, 'age'?: non-negative-int, 'address': array{'city': string, 'lines'?: list<string>, ...}}
@@ -225,6 +226,109 @@ final class Endpoints
         return $value;
     }
 
+    /** @return int|int|float|string|null */
+    public static function validateComposeSchemaRequestBody(
+        mixed $value,
+    ): array|bool|float|int|string|null {
+        $validator = self::oneOf(
+            Type\int(),
+            Type\num(),
+            Type\string(),
+        );
+
+        if (!$validator->matches($value)) {
+            return null;
+        }
+
+        return $value;
+    }
+
+    /** @return int|int|float|null */
+    public static function validateComposeSchemaResponse200Body(
+        mixed $value,
+    ): array|bool|float|int|string|null {
+        $validator = Type\union(
+            Type\int(),
+            Type\num(),
+            Type\null(),
+        );
+
+        if (!$validator->matches($value)) {
+            return null;
+        }
+
+        return $value;
+    }
+
+    /** @return NamePart|null */
+    public static function validateComposeSchemaResponse201Body(
+        mixed $value,
+    ): array|bool|float|int|string|null {
+        $validator = self::allOf(
+            self::allOf(
+                self::componentNamePartSchema(),
+                Type\shape([
+                    'id' => Type\positive_int(),
+                    'selection' => Type\union(
+                        Type\string(),
+                        Type\int(),
+                    ),
+                ], true),
+            ),
+            Type\shape([], true),
+        );
+
+        if (!$validator->matches($value)) {
+            return null;
+        }
+
+        return $value;
+    }
+
+    /** @return array{'id': int}|null */
+    public static function validateComposeSchemaResponse202Body(
+        mixed $value,
+    ): array|bool|float|int|string|null {
+        $validator = self::allOf(
+            Type\shape([
+                'id' => Type\int(),
+            ]),
+            self::componentNamePartSchema(),
+        );
+
+        if (!$validator->matches($value)) {
+            return null;
+        }
+
+        return $value;
+    }
+
+    /** @return int|float|string|null */
+    public static function validateComposeSchemaResponse203Body(
+        mixed $value,
+    ): array|bool|float|int|string|null {
+        $validator = self::allOf(
+            Type\union(
+                Type\num(),
+                Type\string(),
+            ),
+            Type\int(),
+        );
+
+        if (!$validator->matches($value)) {
+            return null;
+        }
+
+        return $value;
+    }
+
+    /** @return Type\TypeInterface<NamePart> */
+    private static function componentNamePartSchema(): Type\TypeInterface {
+        return Type\shape([
+            'name' => Type\non_empty_string(),
+        ], true);
+    }
+
     /** @return Type\TypeInterface<Pet> */
     private static function componentPetSchema(): Type\TypeInterface {
         return Type\shape([
@@ -351,5 +455,121 @@ final class Endpoints
         } catch (Type\Exception\CoercionException) {
             return null;
         }
+    }
+
+    /**
+     * @template T
+     * @param Type\TypeInterface<T> $first
+     * @param Type\TypeInterface<T> $second
+     * @param Type\TypeInterface<T> ...$rest
+     * @return Type\TypeInterface<T>
+     */
+    private static function oneOf(
+        Type\TypeInterface $first,
+        Type\TypeInterface $second,
+        Type\TypeInterface ...$rest,
+    ): Type\TypeInterface {
+        $domain = Type\union($first, $second, ...$rest);
+        return new OpenApiCompositionType(
+            $domain,
+            [$first, $second, ...$rest],
+            'oneOf',
+        );
+    }
+
+    /**
+     * @template T
+     * @param Type\TypeInterface<T> $first
+     * @param Type\TypeInterface<mixed> ...$rest
+     * @return Type\TypeInterface<T>
+     */
+    private static function allOf(
+        Type\TypeInterface $first,
+        Type\TypeInterface ...$rest,
+    ): Type\TypeInterface {
+        return new OpenApiCompositionType($first, $rest, 'allOf');
+    }
+}
+
+/**
+ * @internal
+ * @template T
+ * @template Branch
+ * @extends Type\Type<T>
+ */
+final readonly class OpenApiCompositionType extends Type\Type
+{
+    /**
+     * @param Type\TypeInterface<T> $domain
+     * @param array<array-key, Type\TypeInterface<Branch>> $branches
+     * @param 'allOf'|'oneOf' $keyword
+     */
+    public function __construct(
+        private Type\TypeInterface $domain,
+        private array $branches,
+        private string $keyword,
+    ) {}
+
+    /** @psalm-assert-if-true T $value */
+    #[\Override]
+    public function matches(mixed $value): bool {
+        if (!$this->domain->matches($value)) {
+            return false;
+        }
+
+        $requiresAll = $this->keyword === 'allOf';
+        if ($requiresAll) {
+            return \Psl\Iter\all(
+                $this->branches,
+                static fn($branch) => $branch->matches($value),
+            );
+        }
+
+        $matches = \Psl\Iter\reduce(
+            $this->branches,
+            static function ($count, $branch) use ($value) {
+                $matched = $branch->matches($value);
+                return $matched ? $count + 1 : $count;
+            },
+            0,
+        );
+
+        return $matches === 1;
+    }
+
+    /** @return T */
+    #[\Override]
+    public function assert(mixed $value): mixed {
+        if (!$this->matches($value)) {
+            throw Type\Exception\AssertException::withValue(
+                $value,
+                $this->keyword,
+            );
+        }
+
+        return $value;
+    }
+
+    /** @return T */
+    #[\Override]
+    public function coerce(mixed $value): mixed {
+        if ($this->matches($value)) {
+            return $value;
+        }
+
+        $converted = $this->domain->coerce($value);
+        if (!$this->matches($converted)) {
+            throw Type\Exception\CoercionException::withValue(
+                $value,
+                $this->keyword,
+            );
+        }
+
+        return $converted;
+    }
+
+    #[\Override]
+    public function toString(): string {
+        return $this->keyword;
     }
 }

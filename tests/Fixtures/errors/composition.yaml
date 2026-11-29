@@ -1,0 +1,15 @@
+openapi: 3.1.0
+info: {title: Invalid composition, version: 1.0.0}
+paths: {}
+components:
+  schemas:
+    EmptyAlternatives:
+      oneOf: []
+    WrongContainer:
+      anyOf: {type: string}
+    InvalidBranch:
+      allOf:
+        - {type: string}
+        - 17
+    NullAlternatives:
+      anyOf: null

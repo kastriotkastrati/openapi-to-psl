@@ -25,6 +25,14 @@ final class TypeConverter
             ]]);
         }
 
+        if ($types === ['null']) {
+            $fragment = PhpCode::fragment('Type\null()', 'null');
+            return new Ok([
+                'fragment' => $fragment,
+                'consumed' => ['type', 'nullable'],
+            ]);
+        }
+
         $nonNullTypes = Vec\filter($types, static fn($it) => $it !== 'null');
         $hasOneType = count($nonNullTypes) === 1;
         $type = Iter\first($nonNullTypes);

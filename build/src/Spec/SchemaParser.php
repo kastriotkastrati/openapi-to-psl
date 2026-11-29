@@ -60,6 +60,7 @@ final class SchemaParser
 
         $fields = get_object_vars($raw);
         $schemaType = self::schemaType();
+        $compositionType = Type\optional(Type\non_empty_vec($schemaType));
         $nodeType = Type\shape([
             '$ref' => Type\nullish(Type\string()),
             'type' => Type\nullish(Type\union(
@@ -76,6 +77,9 @@ final class SchemaParser
             'additionalProperties' => Type\nullish($schemaType),
             'minLength' => Type\nullish(Type\uint()),
             'minimum' => Type\nullish(Type\num()),
+            'anyOf' => $compositionType,
+            'oneOf' => $compositionType,
+            'allOf' => $compositionType,
         ], self::ALLOW_UNKNOWN_FIELDS);
 
         $parsed = Result::from(static fn() => $nodeType->assert($fields));
@@ -128,7 +132,33 @@ final class SchemaParser
             ? new Ok(null)
             : self::parseSchema($rawAdditional, $additionalPointer);
 
+        $anyOf = array_key_exists('anyOf', $values)
+            ? self::parseComposition('anyOf', $values['anyOf'], $pointer)
+            : null;
+
+        $oneOf = array_key_exists('oneOf', $values)
+            ? self::parseComposition('oneOf', $values['oneOf'], $pointer)
+            : null;
+
+        $allOf = array_key_exists('allOf', $values)
+            ? self::parseComposition('allOf', $values['allOf'], $pointer)
+            : null;
+
+        $compositionResults = Vec\filter_nulls([$anyOf, $oneOf, $allOf]);
+        $compositions = Diagnostics::collect($compositionResults);
         $childErrors = Diagnostics::errorsOf([$items, $additional]);
+        if (!$compositions->ok) {
+            $propertyErrors = $properties->ok ? [] : $properties->error;
+            $compositionErrors = $compositions->error;
+            $errors = [
+                ...$propertyErrors,
+                ...$childErrors,
+                ...$compositionErrors,
+            ];
+
+            return new Err($errors);
+        }
+
         if (!$properties->ok) {
             $errors = [...$properties->error, ...$childErrors];
             return new Err($errors);
@@ -151,9 +181,47 @@ final class SchemaParser
             'additionalProperties' => $additional->data,
             'minLength' => $values['minLength'],
             'minimum' => $values['minimum'],
+            'compositions' => $compositions->data,
         ]);
 
         return new Ok($schema);
+    }
+
+    private static function parseComposition(
+        mixed $keyword,
+        array $raw,
+        string $pointer,
+    ): mixed {
+        $keywordPointer = JsonPointer::append($pointer, $keyword);
+        $firstPointer = JsonPointer::append($keywordPointer, '0');
+        $first = self::parseSchema($raw[0], $firstPointer);
+        $rest = Vec\drop($raw, n: 1);
+        $parsed = Vec\map_with_key($rest, static function (
+            $index,
+            $branch,
+        ) use ($keywordPointer) {
+            $position = $index + 1;
+            $branchPointer = JsonPointer::append(
+                $keywordPointer,
+                "{$position}",
+            );
+
+            return self::parseSchema($branch, $branchPointer);
+        });
+
+        $remaining = Diagnostics::collect($parsed);
+        if (!$first->ok) {
+            $remainingErrors = $remaining->ok ? [] : $remaining->error;
+            $errors = [...$first->error, ...$remainingErrors];
+            return new Err($errors);
+        }
+
+        if (!$remaining->ok) {
+            return $remaining;
+        }
+
+        $schemas = [$first->data, ...$remaining->data];
+        return new Ok(['keyword' => $keyword, 'schemas' => $schemas]);
     }
 
     private static function schemaType(): Type\TypeInterface {

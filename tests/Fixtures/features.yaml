@@ -133,8 +133,67 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/NullableList'}
+  /composition:
+    post:
+      operationId: composeSchema
+      requestBody:
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - {type: integer}
+                - {type: number}
+                - {type: string}
+      responses:
+        '200':
+          description: Inclusive union
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - {type: integer}
+                  - {type: number}
+                  - {type: 'null'}
+        '201':
+          description: Object intersection
+          content:
+            application/json:
+              schema:
+                type: object
+                allOf:
+                  - $ref: '#/components/schemas/NamePart'
+                  - type: object
+                    required: [id, selection]
+                    properties:
+                      id: {type: integer, minimum: 1}
+                      selection:
+                        anyOf: [{type: string}, {type: integer}]
+        '202':
+          description: Closed branch cannot be extended
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - type: object
+                    additionalProperties: false
+                    required: [id]
+                    properties:
+                      id: {type: integer}
+                  - $ref: '#/components/schemas/NamePart'
+        '203':
+          description: The parent constraint also applies
+          content:
+            application/json:
+              schema:
+                type: integer
+                anyOf: [{type: number}, {type: string}]
 components:
   schemas:
+    NamePart:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string, minLength: 1}
     Unused:
       type: string
     Pet:

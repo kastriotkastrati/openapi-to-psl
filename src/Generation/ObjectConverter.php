@@ -92,7 +92,23 @@ final class ObjectConverter
             ]);
         }
 
+        $isClosed = $additional instanceof BooleanSchema && !$additional->value;
         if (!$hasProperties) {
+            $hasComposition = $node->values['compositions'] !== [];
+            if ($hasComposition) {
+                $fragment = $isClosed
+                    ? PhpCode::fragment('Type\shape([])', 'array{}')
+                    : PhpCode::fragment(
+                        'Type\shape([], true)',
+                        'array<array-key, mixed>',
+                    );
+
+                return new Ok([
+                    'fragment' => $fragment,
+                    'consumed' => self::CONSUMED,
+                ]);
+            }
+
             return new Err([[
                 'code' => 'OBJECT_WITHOUT_PROPERTIES',
                 'pointer' => $node->pointer,
@@ -132,7 +148,6 @@ final class ObjectConverter
         }
 
         $entries = $collected->data;
-        $isClosed = $additional instanceof BooleanSchema && !$additional->value;
         $close = $isClosed ? '])' : '], true)';
         $rest = $isClosed ? '' : ', ...';
         $docEntries = Vec\map($entries, static fn($it) => $it['doc']);
@@ -141,11 +156,13 @@ final class ObjectConverter
         $code = PhpCode::block('Type\shape([', $codeEntries, $close);
         $refs = Vec\flat_map($entries, static fn($it) => $it['refs']);
         $warnings = Vec\flat_map($entries, static fn($it) => $it['warnings']);
+        $helpers = Vec\flat_map($entries, static fn($it) => $it['helpers']);
         $fragment = [
             'code' => $code,
             'doc' => "array{{$doc}{$rest}}",
             'refs' => $refs,
             'warnings' => $warnings,
+            'helpers' => $helpers,
         ];
 
         return new Ok(['fragment' => $fragment, 'consumed' => self::CONSUMED]);

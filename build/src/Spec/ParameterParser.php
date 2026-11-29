@@ -330,6 +330,7 @@ final class ParameterParser
                 'additionalProperties' => null,
                 'minLength' => null,
                 'minimum' => null,
+                'compositions' => [],
             ],
         );
 

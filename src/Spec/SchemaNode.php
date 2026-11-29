@@ -4,6 +4,11 @@ namespace OpenApiToPsl\Spec;
 
 type EnumValue = string|int|float|bool|null;
 type NamedSchema = array{name: string, schema: SchemaNode|BooleanSchema};
+type CompositionKeyword = 'anyOf'|'oneOf'|'allOf';
+type SchemaComposition = array{
+    keyword: CompositionKeyword,
+    schemas: NonEmptyList<SchemaNode|BooleanSchema>,
+};
 type SchemaValues = array{
     ref: ?string,
     types: List<string>,
@@ -15,6 +20,7 @@ type SchemaValues = array{
     additionalProperties: SchemaNode|BooleanSchema|null,
     minLength: ?NonNegativeInt,
     minimum: int|float|null,
+    compositions: List<SchemaComposition>,
 };
 
 final readonly class SchemaNode

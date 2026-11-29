@@ -1,16 +1,10 @@
 openapi: 3.1.0
 info:
-  title: Composition and tuples
+  title: Unsupported keywords
   version: 1.0.0
 paths: {}
 components:
   schemas:
-    OneOf:
-      oneOf: [{type: string}, {type: integer}]
-    AnyOf:
-      anyOf: [{type: string}, {type: 'null'}]
-    AllOf:
-      allOf: [{type: string}]
     Not:
       type: string
       not: {enum: [x]}

@@ -2,7 +2,8 @@
 
 namespace OpenApiToPsl\Generation;
 
-use OpenApiToPsl\{Err, Ok};
+use OpenApiToPsl\{Diagnostics, Err, Ok};
+use type OpenApiToPsl\Generation\CompositionHelper;
 use type OpenApiToPsl\{GenerationError, GenerationWarning, Result};
 use OpenApiToPsl\Spec\{BooleanSchema, JsonPointer, SchemaNode};
 use Psl\Iter;
@@ -21,15 +22,13 @@ type Fragment = array{
     doc: string,
     refs: List<string>,
     warnings: List<GenerationWarning>,
+    helpers: List<CompositionHelper>,
 };
 type Lowered = array{fragment: Fragment, consumed: List<string>};
 
 final class SchemaConverter
 {
     private const List<string> UNSUPPORTED_KEYWORDS = [
-        'oneOf',
-        'anyOf',
-        'allOf',
         'not',
         'discriminator',
         'prefixItems',
@@ -93,6 +92,12 @@ final class SchemaConverter
                 return EnumConverter::convert($schema, $enum);
             }
 
+            $hasTypes = $schema->values['types'] !== [];
+            $hasComposition = $schema->values['compositions'] !== [];
+            if (!$hasTypes && $hasComposition) {
+                return new Ok(null);
+            }
+
             return TypeConverter::convert($schema, $index);
         })();
 
@@ -100,8 +105,33 @@ final class SchemaConverter
             return $lowered;
         }
 
-        $fragment = $lowered->data['fragment'];
-        $consumed = $lowered->data['consumed'];
+        $groups = $schema->values['compositions'];
+        $results = Vec\map($groups, static fn($group) => CompositionConverter::convert(
+            $group,
+            $index,
+        ));
+
+        $composed = Diagnostics::collect($results);
+        if (!$composed->ok) {
+            return $composed;
+        }
+
+        $base = $lowered->data;
+        $branches = $base === null
+            ? $composed->data
+            : [...$composed->data, $base['fragment']];
+
+        if ($branches === []) {
+            return new Err([[
+                'code' => 'MISSING_TYPE',
+                'pointer' => $schema->pointer,
+            ]]);
+        }
+
+        $fragment = CompositionConverter::combine('allOf', $branches);
+        $baseKeywords = $base === null ? [] : $base['consumed'];
+        $groupKeywords = Vec\map($groups, static fn($it) => $it['keyword']);
+        $consumed = Vec\concat($baseKeywords, $groupKeywords);
         $warnings = Vec\flat_map(
             $schema->keywords,
             static function ($keyword) use ($schema, $consumed) {
