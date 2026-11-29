@@ -1,0 +1,26 @@
+openapi: 3.1.0
+info:
+  title: References that cannot be resolved
+  version: 1.0.0
+paths: {}
+components:
+  schemas:
+    Pet:
+      type: string
+    EmptyRef:
+      $ref: ''
+    EmptySegment:
+      $ref: '#/components/schemas/'
+    External:
+      $ref: 'other.yaml#/components/schemas/Pet'
+    OtherComponent:
+      $ref: '#/components/responses/Pet'
+    Deep:
+      $ref: '#/components/schemas/Pet/properties/id'
+    Missing:
+      $ref: '#/components/schemas/a~1b~0c'
+    EscapedTilde:
+      $ref: '#/components/schemas/~01'
+    Sibling:
+      $ref: '#/components/schemas/Pet'
+      nullable: true

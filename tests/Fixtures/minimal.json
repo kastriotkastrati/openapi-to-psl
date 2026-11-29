@@ -1,0 +1,29 @@
+{
+  "openapi": "3.0.3",
+  "info": {"title": "Minimal JSON document", "version": "1.0.0"},
+  "paths": {
+    "/tag": {
+      "get": {
+        "operationId": "getTag",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Tag"}}}
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Tag": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {"type": "string", "nullable": true},
+          "counts": {"type": "object", "additionalProperties": {"type": "integer"}}
+        }
+      }
+    }
+  }
+}

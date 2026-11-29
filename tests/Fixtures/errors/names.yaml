@@ -1,0 +1,12 @@
+openapi: 3.1.0
+info:
+  title: Schema names that cannot become identifiers
+  version: 1.0.0
+paths: {}
+components:
+  schemas:
+    1Pet: {type: string}
+    bad name: {type: string}
+    "evil*/\nname": {type: string}
+    String: {type: string}
+    object: {type: string}

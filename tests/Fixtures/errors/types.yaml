@@ -1,0 +1,32 @@
+openapi: 3.1.0
+info:
+  title: Types v1 cannot build
+  version: 1.0.0
+paths: {}
+components:
+  schemas:
+    NoType:
+      description: Any value.
+    TwoTypes:
+      type: [string, integer]
+    OnlyNull:
+      type: 'null'
+    File:
+      type: file
+    NoItems:
+      type: array
+    FreeForm:
+      type: object
+    PropertiesAndMap:
+      type: object
+      properties:
+        a: {type: string}
+      additionalProperties: {type: string}
+    BooleanItems:
+      type: array
+      items: true
+    UndefinedRequired:
+      type: object
+      required: [a, b]
+      properties:
+        a: {type: string}

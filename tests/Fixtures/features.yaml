@@ -1,0 +1,260 @@
+openapi: 3.1.0
+info:
+  title: Every supported feature
+  version: 1.0.0
+paths:
+  /pets/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer, minimum: 1}
+    get:
+      operationId: getPet
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1}
+        - name: X-Request-ID
+          in: header
+          schema: {type: string, minLength: 1}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Pet'}
+  /pets:
+    post:
+      operationId: createPet
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: {type: string, minLength: 1}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Pet'}
+  /owners:
+    post:
+      operationId: createOwner
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Owner'}
+      responses:
+        '204': {description: No content}
+  /labels:
+    get:
+      operationId: getLabels
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Labels'}
+  /pet-list:
+    get:
+      operationId: listPets
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PetListAlias'}
+  /priority:
+    get:
+      operationId: getPriority
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Priority'}
+  /availability:
+    get:
+      operationId: getAvailability
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Always'}
+  /scalar:
+    get:
+      operationId: getScalar
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Scalars'}
+  /toggle:
+    get:
+      operationId: getToggle
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Toggle'}
+  /constrained:
+    get:
+      operationId: getConstrained
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Constrained'}
+  /odd-properties:
+    get:
+      operationId: getOddProperties
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/v1.Odd_name-here'}
+  /nullable-list:
+    get:
+      operationId: getNullableList
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NullableList'}
+components:
+  schemas:
+    Unused:
+      type: string
+    Pet:
+      type: object
+      description: An open object; unknown properties pass through.
+      required: [id, name, status]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        name:
+          type: string
+          minLength: 1
+        tag:
+          type: string
+        status:
+          $ref: '#/components/schemas/PetStatus'
+        weight:
+          type: number
+        vaccinated:
+          type: boolean
+        nickname:
+          type: string
+          nullable: true
+        birthYear:
+          type: [integer, 'null']
+      x-internal: true
+    PetStatus:
+      type: string
+      enum: [available, pending, sold]
+    Owner:
+      type: object
+      additionalProperties: false
+      required: [pets, address]
+      properties:
+        pets:
+          type: array
+          items:
+            $ref: '#/components/schemas/Pet'
+        age:
+          type: integer
+          minimum: 0
+        address:
+          type: object
+          required: [city]
+          properties:
+            city:
+              type: string
+            lines:
+              type: array
+              items:
+                type: string
+    Labels:
+      type: object
+      additionalProperties:
+        type: string
+    pet-list:
+      type: array
+      items:
+        $ref: '#/components/schemas/Pet'
+    PetListAlias:
+      $ref: '#/components/schemas/pet%2Dlist'
+      description: Annotations next to $ref are allowed.
+    Priority:
+      type: integer
+      enum: [1, 2, 3]
+    Always:
+      enum: [true]
+    Scalars:
+      enum: [a, 1, 2.5, false, null, a]
+    Toggle:
+      type: [string, 'null']
+      enum: ['on', 'off']
+    Constrained:
+      type: object
+      required: [code, count]
+      properties:
+        code:
+          type: string
+          minLength: 3
+          maxLength: 8
+          pattern: '^[A-Z]+$'
+          format: uppercase
+        count:
+          type: integer
+          minimum: 5
+          maximum: 10
+          multipleOf: 5
+        ratio:
+          type: number
+          minimum: 0
+        maybe:
+          type: string
+          minLength: 0
+          readOnly: true
+    v1.Odd_name-here:
+      type: object
+      properties:
+        with space:
+          type: string
+        a-b:
+          type: string
+        '1':
+          type: integer
+        '':
+          type: boolean
+        '@type':
+          type: string
+        $ref:
+          type: string
+        名前:
+          type: string
+        '{$x}"':
+          type: string
+        a/b~c:
+          type: string
+          format: email
+    NullableList:
+      type: array
+      nullable: true
+      items:
+        type: integer
+        minimum: 1

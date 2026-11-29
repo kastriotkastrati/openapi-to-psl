@@ -1,0 +1,11 @@
+#!/usr/bin/env php
+<?php declare(strict_types=1);
+
+$root = dirname(__DIR__);
+$autoload = "{$root}/vendor/autoload.php";
+if (isset($GLOBALS['_composer_autoload_path'])) {
+    $autoload = $GLOBALS['_composer_autoload_path'];
+}
+
+require $autoload;
+exit(OpenApiToPsl\Cli::run(array_values($argv)));

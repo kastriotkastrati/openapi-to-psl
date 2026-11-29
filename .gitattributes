@@ -1,0 +1,6 @@
+/src export-ignore
+/tests export-ignore
+/scripts export-ignore
+/build/.openapi-to-psl-build export-ignore
+/.gitignore export-ignore
+/.gitattributes export-ignore

@@ -1,0 +1,31 @@
+{
+    "name": "kastriotkastrati/openapi-to-psl",
+    "description": "Generates plain PHP that validates data against an OpenAPI spec with PSL's Type module",
+    "type": "library",
+    "require": {
+        "php": "^8.5",
+        "php-standard-library/dict": "^6.4",
+        "php-standard-library/iter": "^6.4",
+        "php-standard-library/str": "^6.4",
+        "php-standard-library/type": "^6.4",
+        "php-standard-library/vec": "^6.4",
+        "symfony/yaml": "^8.2"
+    },
+    "autoload": {
+        "classmap": ["build/src/Result.php"],
+        "psr-4": {
+            "OpenApiToPsl\\": "build/src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "OpenApiToPsl\\Tests\\": "tests/"
+        }
+    },
+    "bin": [
+        "bin/openapi-to-psl"
+    ],
+    "config": {
+        "sort-packages": true
+    }
+}

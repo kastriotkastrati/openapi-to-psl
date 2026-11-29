@@ -1,0 +1,16 @@
+openapi: 3.1.0
+info:
+  title: Property names that cannot be written in a docblock
+  version: 1.0.0
+paths: {}
+components:
+  schemas:
+    Pet:
+      type: object
+      properties:
+        "it's": {type: string}
+        "a*/b": {type: string}
+        "new\nline": {type: string}
+        'back\slash': {type: string}
+        "tab\there": {type: string}
+        safe: {type: string}

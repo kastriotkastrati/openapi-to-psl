@@ -1,0 +1,5 @@
+vendor/
+.typedhp/
+.phpunit.result.cache
+/build/openapi-to-psl.tar.gz
+/.build.lock/

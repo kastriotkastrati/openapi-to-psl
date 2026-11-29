@@ -1,0 +1,59 @@
+# openapi-to-psl
+
+Generates plain PHP [PSL](https://github.com/azjezz/psl) validators for OpenAPI 3.0/3.1 endpoints. Name each operation with `operationId`.
+
+## Run
+
+PHP 8.5 and Composer. No typedhp needed.
+
+```sh
+composer install --no-dev
+bin/openapi-to-psl <spec> <namespace> <output-file>
+```
+
+## Example
+
+`openapi.yaml`:
+
+```yaml
+openapi: 3.1.0
+info: { title: Pets, version: 1.0.0 }
+paths:
+  /pets:
+    post:
+      operationId: createPet
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [name], properties: { name: { type: string } } }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { type: object, required: [id], properties: { id: { type: integer } } }
+```
+
+Generate `Endpoints.php`:
+
+```sh
+bin/openapi-to-psl openapi.yaml Demo Endpoints.php
+```
+
+Pass decoded values to the validators. The generated file needs `php-standard-library/type`.
+
+```php
+<?php
+
+require 'vendor/autoload.php';
+require 'Endpoints.php';
+
+$body = Demo\Endpoints::validateCreatePetRequestBody(['name' => 'Milo']);
+$created = Demo\Endpoints::validateCreatePetResponse201Body(['id' => 1]);
+```
+
+Invalid data returns `null`, not an exception. A valid JSON `null` also returns `null` if the schema allows it.
+
+## Development
+
+`./scripts/build` regenerates `build/` using `typedhp`.

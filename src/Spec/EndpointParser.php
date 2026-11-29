@@ -1,0 +1,407 @@
+<?php declare(strict_types=1);
+
+namespace OpenApiToPsl\Spec;
+
+use OpenApiToPsl\{Ascii, Diagnostics, Err, Ok, Result};
+use type OpenApiToPsl\{GenerationError, Result};
+use Psl\Dict;
+use Psl\Iter;
+use Psl\Str\Byte;
+use Psl\Type;
+use Psl\Vec;
+use stdClass;
+use Throwable;
+
+type EndpointValidator = array{
+    method: string,
+    coerce: bool,
+    pointer: string,
+    schema: SchemaNode|BooleanSchema,
+};
+
+final class EndpointParser
+{
+    private const string PATHS_POINTER = '/paths';
+    private const string JSON_MEDIA_TYPE = 'application/json';
+    private const List<string> HTTP_METHODS = [
+        'get',
+        'put',
+        'post',
+        'delete',
+        'options',
+        'head',
+        'patch',
+        'trace',
+    ];
+
+    public static function parse(
+        stdClass $paths,
+    ): Result<List<EndpointValidator>, NonEmptyList<GenerationError>> {
+        $fields = get_object_vars($paths);
+        $entries = Dict\filter_keys(
+            $fields,
+            static fn($key) => !Byte\starts_with("{$key}", 'x-'),
+        );
+
+        $objectType = Type\instance_of(stdClass::class);
+        $parsed = Vec\map_with_key($entries, static function ($key, $raw) use (
+            $objectType,
+        ) {
+            $path = "{$key}";
+            $pointer = JsonPointer::append(self::PATHS_POINTER, $path);
+            $isPath = Byte\starts_with($path, '/');
+            if (!$isPath) {
+                return self::invalid($pointer, 'a path must start with `/`');
+            }
+
+            $pathItem = Result::from(static fn() => $objectType->assert($raw));
+            if (!$pathItem->ok) {
+                return self::malformed($pointer, $pathItem->error);
+            }
+
+            return self::parsePath($pathItem->data, $path, $pointer);
+        });
+
+        return self::flatten($parsed);
+    }
+
+    private static function parsePath(
+        stdClass $pathItem,
+        string $path,
+        string $pathPointer,
+    ): Result<List<EndpointValidator>, NonEmptyList<GenerationError>> {
+        $fields = get_object_vars($pathItem);
+        $hasReference = Iter\contains_key($fields, '$ref');
+        if ($hasReference) {
+            $pointer = JsonPointer::append($pathPointer, '$ref');
+            return new Err([[
+                'code' => 'UNSUPPORTED_ENDPOINT',
+                'pointer' => $pointer,
+                'reason' => 'path item references are not supported',
+            ]]);
+        }
+
+        $operations = Dict\filter_keys($fields, static fn($key) => Iter\contains(
+            self::HTTP_METHODS,
+            $key,
+        ));
+
+        $objectType = Type\instance_of(stdClass::class);
+        $parsed = Vec\map_with_key($operations, static function (
+            $method,
+            $raw,
+        ) use ($objectType, $pathItem, $path, $pathPointer) {
+            $pointer = JsonPointer::append($pathPointer, "{$method}");
+            $operation = Result::from(static fn() => $objectType->assert($raw));
+            if (!$operation->ok) {
+                return self::malformed($pointer, $operation->error);
+            }
+
+            return self::parseOperation([
+                'path' => $path,
+                'pathItem' => $pathItem,
+                'operation' => $operation->data,
+                'pathPointer' => $pathPointer,
+                'operationPointer' => $pointer,
+            ]);
+        });
+
+        return self::flatten($parsed);
+    }
+
+    private static function parseOperation(array{
+        path: string,
+        pathItem: stdClass,
+        operation: stdClass,
+        pathPointer: string,
+        operationPointer: string,
+    } $input): Result<List<EndpointValidator>, NonEmptyList<GenerationError>> {
+        $operation = $input['operation'];
+        $operationPointer = $input['operationPointer'];
+        $fields = get_object_vars($operation);
+        $idType = Type\shape([
+            'operationId' => Type\nullish(Type\string()),
+        ], SchemaParser::ALLOW_UNKNOWN_FIELDS);
+
+        $identifier = Result::from(static fn() => $idType->assert($fields));
+        if (!$identifier->ok) {
+            return self::malformed($operationPointer, $identifier->error);
+        }
+
+        $operationId = $identifier->data['operationId'];
+        $idPointer = JsonPointer::append($operationPointer, 'operationId');
+        if ($operationId === null) {
+            return self::invalid(
+                $idPointer,
+                'an operation needs `operationId`',
+            );
+        }
+
+        $hasSafeId = Ascii::isIdentifier(
+            $operationId,
+            leadingExtra: '',
+            trailingExtra: '',
+        );
+
+        if (!$hasSafeId) {
+            return self::invalid(
+                $idPointer,
+                'use an ASCII letter followed by letters, digits or `_`',
+            );
+        }
+
+        $name = Byte\capitalize($operationId);
+        $prefix = "validate{$name}";
+        $parameters = ParameterParser::parse([...$input, 'prefix' => $prefix]);
+        $request = self::parseRequest($operation, $operationPointer, $prefix);
+        $responses = self::parseResponses(
+            $operation,
+            $operationPointer,
+            $prefix,
+        );
+
+        return self::flatten([$parameters, $request, $responses]);
+    }
+
+    private static function parseRequest(
+        stdClass $operation,
+        string $operationPointer,
+        string $prefix,
+    ): Result<List<EndpointValidator>, NonEmptyList<GenerationError>> {
+        $request = self::objectField(
+            $operation,
+            'requestBody',
+            $operationPointer,
+        );
+
+        if (!$request->ok) {
+            return $request;
+        }
+
+        $body = $request->data;
+        if ($body === null) {
+            return new Ok([]);
+        }
+
+        $pointer = JsonPointer::append($operationPointer, 'requestBody');
+        return self::parseBody([
+            'kind' => 'request',
+            'body' => $body,
+            'pointer' => $pointer,
+            'method' => "{$prefix}RequestBody",
+        ]);
+    }
+
+    private static function parseResponses(
+        stdClass $operation,
+        string $operationPointer,
+        string $prefix,
+    ): Result<List<EndpointValidator>, NonEmptyList<GenerationError>> {
+        $responses = self::objectField(
+            $operation,
+            'responses',
+            $operationPointer,
+        );
+
+        if (!$responses->ok) {
+            return $responses;
+        }
+
+        $responseMap = $responses->data;
+        if ($responseMap === null) {
+            return new Ok([]);
+        }
+
+        $responsesPointer = JsonPointer::append($operationPointer, 'responses');
+        $fields = get_object_vars($responseMap);
+        $entries = Dict\filter_keys(
+            $fields,
+            static fn($key) => !Byte\starts_with("{$key}", 'x-'),
+        );
+
+        $objectType = Type\instance_of(stdClass::class);
+        $parsed = Vec\map_with_key($entries, static function ($key, $raw) use (
+            $objectType,
+            $responsesPointer,
+            $prefix,
+        ) {
+            $status = "{$key}";
+            $pointer = JsonPointer::append($responsesPointer, $status);
+            $isDefault = $status === 'default';
+            $isStatus = self::isResponseStatus($status);
+            if (!$isDefault && !$isStatus) {
+                return self::invalid(
+                    $pointer,
+                    'use `default`, a status code (100–599) or a range (1XX–5XX)',
+                );
+            }
+
+            $response = Result::from(static fn() => $objectType->assert($raw));
+            if (!$response->ok) {
+                return self::malformed($pointer, $response->error);
+            }
+
+            $suffix = $isDefault ? 'Default' : $status;
+            return self::parseBody([
+                'kind' => 'response',
+                'body' => $response->data,
+                'pointer' => $pointer,
+                'method' => "{$prefix}Response{$suffix}Body",
+            ]);
+        });
+
+        return self::flatten($parsed);
+    }
+
+    private static function isResponseStatus(string $status): bool {
+        if (Byte\length($status) !== 3) {
+            return false;
+        }
+
+        $first = Byte\slice($status, 0, 1);
+        $suffix = Byte\slice($status, 1);
+        return (
+            Byte\contains('12345', $first)
+            && ($suffix === 'XX' || Ascii::isDigits($suffix))
+        );
+    }
+
+    private static function parseBody(
+        array{
+            kind: 'request'|'response',
+            body: stdClass,
+            pointer: string,
+            method: string,
+        } $input,
+    ): Result<List<EndpointValidator>, NonEmptyList<GenerationError>> {
+        $body = $input['body'];
+        $pointer = $input['pointer'];
+        $fields = get_object_vars($body);
+        $hasReference = Iter\contains_key($fields, '$ref');
+        if ($hasReference) {
+            $refPointer = JsonPointer::append($pointer, '$ref');
+            return new Err([[
+                'code' => 'UNSUPPORTED_ENDPOINT',
+                'pointer' => $refPointer,
+                'reason' => 'request body and response references are not supported',
+            ]]);
+        }
+
+        $content = self::objectField($body, 'content', $pointer);
+        if (!$content->ok) {
+            return $content;
+        }
+
+        $contentMap = $content->data;
+        $contentPointer = JsonPointer::append($pointer, 'content');
+        if ($contentMap === null) {
+            return (
+                $input['kind'] === 'request'
+                    ? self::invalid(
+                        $contentPointer,
+                        'a request body needs `content`',
+                    )
+                    : new Ok([])
+            );
+        }
+
+        $media = self::objectField(
+            $contentMap,
+            self::JSON_MEDIA_TYPE,
+            $contentPointer,
+        );
+
+        if (!$media->ok) {
+            return $media;
+        }
+
+        $mediaObject = $media->data;
+        if ($mediaObject === null) {
+            return new Ok([]);
+        }
+
+        $mediaPointer = JsonPointer::append(
+            $contentPointer,
+            self::JSON_MEDIA_TYPE,
+        );
+
+        $schemaPointer = JsonPointer::append($mediaPointer, 'schema');
+        $mediaFields = get_object_vars($mediaObject);
+        $objectType = Type\instance_of(stdClass::class);
+        $schemaType = Type\union($objectType, Type\bool());
+        $mediaType = Type\shape([
+            'schema' => Type\nullish($schemaType),
+        ], SchemaParser::ALLOW_UNKNOWN_FIELDS);
+
+        $parsed = Result::from(static fn() => $mediaType->assert($mediaFields));
+        if (!$parsed->ok) {
+            return self::malformed($mediaPointer, $parsed->error);
+        }
+
+        $rawSchema = $parsed->data['schema'];
+        if ($rawSchema === null) {
+            return self::invalid($schemaPointer, 'a JSON body needs `schema`');
+        }
+
+        $schema = SchemaParser::parseSchema($rawSchema, $schemaPointer);
+        if (!$schema->ok) {
+            return $schema;
+        }
+
+        return new Ok([[
+            'method' => $input['method'],
+            'coerce' => false,
+            'pointer' => $schemaPointer,
+            'schema' => $schema->data,
+        ]]);
+    }
+
+    private static function objectField(
+        stdClass $object,
+        string $field,
+        string $pointer,
+    ): Result<?stdClass, NonEmptyList<GenerationError>> {
+        $fields = get_object_vars($object);
+        $selected = Dict\select_keys($fields, [$field]);
+        $objectType = Type\instance_of(stdClass::class);
+        $fieldType = Type\dict(Type\string(), $objectType);
+        $parsed = Result::from(static fn() => $fieldType->assert($selected));
+        if (!$parsed->ok) {
+            return self::malformed($pointer, $parsed->error);
+        }
+
+        $value = Iter\first($parsed->data);
+        return new Ok($value);
+    }
+
+    private static function malformed(
+        string $pointer,
+        Throwable $exception,
+    ): Err<NonEmptyList<GenerationError>> {
+        $error = ParseFailure::from('INVALID_ENDPOINT', $pointer, $exception);
+        return new Err([$error]);
+    }
+
+    private static function invalid(
+        string $pointer,
+        string $reason,
+    ): Err<NonEmptyList<GenerationError>> {
+        return new Err([[
+            'code' => 'INVALID_ENDPOINT',
+            'pointer' => $pointer,
+            'reason' => $reason,
+        ]]);
+    }
+
+    private static function flatten(
+        List<Result<List<EndpointValidator>, NonEmptyList<GenerationError>>> $results,
+    ): Result<List<EndpointValidator>, NonEmptyList<GenerationError>> {
+        $collected = Diagnostics::collect($results);
+        if (!$collected->ok) {
+            return $collected;
+        }
+
+        $validators = Vec\flatten($collected->data);
+        return new Ok($validators);
+    }
+}

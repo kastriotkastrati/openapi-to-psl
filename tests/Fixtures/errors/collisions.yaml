@@ -1,0 +1,12 @@
+openapi: 3.1.0
+info:
+  title: Schema names that become the same method
+  version: 1.0.0
+paths: {}
+components:
+  schemas:
+    pet_owner: {type: string}
+    PetOwner: {type: string}
+    PETOWNER: {type: string}
+    Pet.v2: {type: string}
+    Pet-v2: {type: string}

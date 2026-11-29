@@ -1,0 +1,17 @@
+openapi: 3.1.0
+info:
+  title: Keywords with the wrong JSON type
+  version: 1.0.0
+paths: {}
+components:
+  schemas:
+    NegativeLength:
+      type: string
+      minLength: -1
+    NumericType:
+      type: 5
+    ObjectInEnum:
+      enum: [a, {b: 1}]
+    PropertiesList:
+      type: object
+      properties: [a]

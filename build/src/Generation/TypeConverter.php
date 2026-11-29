@@ -1,0 +1,165 @@
+<?php declare(strict_types=1);
+
+namespace OpenApiToPsl\Generation;
+
+use OpenApiToPsl\{Err, Ok};
+
+
+use OpenApiToPsl\Spec\{JsonPointer, SchemaNode};
+use Psl\Iter;
+use Psl\Str;
+use Psl\Vec;
+
+final class TypeConverter
+{
+    public static function convert(
+        SchemaNode $node,
+        mixed $index,
+    ): mixed {
+        $types = $node->values['types'];
+        $hasTypes = $types !== [];
+        if (!$hasTypes) {
+            return new Err([[
+                'code' => 'MISSING_TYPE',
+                'pointer' => $node->pointer,
+            ]]);
+        }
+
+        $nonNullTypes = Vec\filter($types, static fn($it) => $it !== 'null');
+        $hasOneType = count($nonNullTypes) === 1;
+        $type = Iter\first($nonNullTypes);
+        if ($type === null || !$hasOneType) {
+            $error = self::unsupportedType($node);
+            return new Err([$error]);
+        }
+
+        $lowered = match ($type) {
+            'string', 'integer', 'number', 'boolean' => self::convertScalar(
+                $node,
+                $type,
+            ),
+            'array' => self::convertArray($node, $index),
+            'object' => ObjectConverter::convert($node, $index),
+            default => (static function () use ($node) {
+                $error = self::unsupportedType($node);
+                return new Err([$error]);
+            })(),
+        };
+
+        if (!$lowered->ok) {
+            return $lowered;
+        }
+
+        $value = $lowered->data;
+        $fragment = $value['fragment'];
+        $isNullable = self::isNullable($node);
+        $output = $isNullable ? PhpCode::nullable($fragment) : $fragment;
+        $consumed = Vec\concat(['type', 'nullable'], $value['consumed']);
+        return new Ok(['fragment' => $output, 'consumed' => $consumed]);
+    }
+
+    public static function isNullable(SchemaNode $node): bool {
+        return (
+            $node->values['nullable']
+            || Iter\contains($node->values['types'], 'null')
+        );
+    }
+
+    public static function unsupportedType(SchemaNode $node): mixed {
+        $types = Str\join($node->values['types'], ', ');
+        $pointer = JsonPointer::append($node->pointer, 'type');
+        return [
+            'code' => 'UNSUPPORTED_TYPE',
+            'pointer' => $pointer,
+            'type' => $types,
+        ];
+    }
+
+    private static function convertScalar(
+        SchemaNode $node,
+        string $type,
+    ): Ok {
+        $scalar = match ($type) {
+            'string' => (static function () use ($node) {
+                $minLength = $node->values['minLength'];
+                $isNonEmpty = $minLength !== null && $minLength > 0;
+                $isMinLengthChecked = $minLength === 0 || $minLength === 1;
+                $consumed = $isMinLengthChecked ? ['minLength'] : [];
+                return (
+                    $isNonEmpty
+                        ? [
+                            'code' => 'Type\non_empty_string()',
+                            'doc' => 'non-empty-string',
+                            'consumed' => $consumed,
+                        ]
+                        : [
+                            'code' => 'Type\string()',
+                            'doc' => 'string',
+                            'consumed' => $consumed,
+                        ]
+                );
+            })(),
+            'integer' => match ($node->values['minimum']) {
+                1 => [
+                    'code' => 'Type\positive_int()',
+                    'doc' => 'positive-int',
+                    'consumed' => ['minimum'],
+                ],
+                0 => [
+                    'code' => 'Type\uint()',
+                    'doc' => 'non-negative-int',
+                    'consumed' => ['minimum'],
+                ],
+                default => [
+                    'code' => 'Type\int()',
+                    'doc' => 'int',
+                    'consumed' => [],
+                ],
+            },
+            'number' => [
+                'code' => 'Type\num()',
+                'doc' => 'int|float',
+                'consumed' => [],
+            ],
+            'boolean' => [
+                'code' => 'Type\bool()',
+                'doc' => 'bool',
+                'consumed' => [],
+            ],
+        };
+
+        $fragment = PhpCode::fragment($scalar['code'], $scalar['doc']);
+        return new Ok([
+            'fragment' => $fragment,
+            'consumed' => $scalar['consumed'],
+        ]);
+    }
+
+    private static function convertArray(
+        SchemaNode $node,
+        mixed $index,
+    ): mixed {
+        $items = $node->values['items'];
+        if ($items === null) {
+            return new Err([[
+                'code' => 'MISSING_ITEMS',
+                'pointer' => $node->pointer,
+            ]]);
+        }
+
+        $converted = SchemaConverter::convert($items, $index);
+        if (!$converted->ok) {
+            return $converted;
+        }
+
+        $child = $converted->data;
+        $code = PhpCode::call('Type\vec', $child['code']);
+        $fragment = [
+            ...$child,
+            'code' => $code,
+            'doc' => "list<{$child['doc']}>",
+        ];
+
+        return new Ok(['fragment' => $fragment, 'consumed' => ['items']]);
+    }
+}

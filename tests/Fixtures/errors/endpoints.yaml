@@ -1,0 +1,31 @@
+openapi: 3.1.0
+info: {title: Unsupported endpoint inputs, version: 1.0.0}
+paths:
+  /proxy:
+    $ref: '#/components/pathItems/Proxy'
+  /pets/{id}:
+    get:
+      operationId: getPet
+      responses:
+        '200': {description: OK}
+  /broken/{id:
+    get:
+      operationId: getBroken
+      responses:
+        '200': {description: OK}
+  /cookies:
+    get:
+      operationId: getCookies
+      parameters:
+        - name: filter
+          in: cookie
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+  /pets:
+    post:
+      operationId: createPet
+      requestBody:
+        $ref: '#/components/requestBodies/CreatePet'
+      responses:
+        '204': {description: No content}
